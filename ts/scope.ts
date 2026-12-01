@@ -1,7 +1,7 @@
 // Stage 1, the session scope (k3), ported from lib/loadguard/confine.py, and
 // the start of the scope's watcher, ported from start_watcher in
-// lib/loadguard/learn.py. The rules and their reasons are documented there;
-// this is the same logic, call for call:
+// lib/loadguard/learn.py (both Python until k30; the reasons for the rules:
+// docs/design.md). The same logic, call for call, held to it by t/golden/:
 //
 // - the session process: the nearest ancestor whose comm or argv[0] is
 //   claude or codex; already in a loadguard-*.scope: nothing happens;
@@ -10,13 +10,13 @@
 // - StartTransientUnit with PIDs= holding the session process alone, the
 //   move confirmed in /proc, then the older descendants with
 //   AttachProcessesToUnit (one batch, else one PID at a time);
-// - the busctl argv byte for byte as confine.py builds it.
+// - the busctl argv byte for byte as confine.py built it.
 //
 // Python's text handling is kept where a decision hangs on it: files are read
 // as UTF-8 with replacement and universal newlines, str.strip/split/
 // splitlines and int() keep Python's whitespace and digit rules, and an error
-// Python does not catch is not caught here either (the entry turns it into
-// exit 0, as hooks/loadguard-confine does).
+// Python did not catch is not caught here either (the entry turns it into
+// exit 0, as hooks/loadguard-confine did).
 //
 // `root` prefixes /proc, /sys and /var so tests point the code at a fixture
 // tree; it is "" in production.
@@ -284,9 +284,11 @@ export function descendants(root: string, pid: number): number[] {
   } catch (e) {
     throw new PyError("OSError", String(e));
   }
+  // In PID order, as the kernel lists /proc: a fixture tree on another file
+  // system must not answer in another order (t/golden/).
+  names = names.filter((name) => /^[0-9]+$/.test(name)).sort((a, b) => Number(a) - Number(b) || (a < b ? -1 : 1));
   const children = new Map<number, number[]>();
   for (const name of names) {
-    if (!/^[0-9]+$/.test(name)) continue;
     try {
       const child = pyInt(name), parent = ppid(root, child);
       const list = children.get(parent);

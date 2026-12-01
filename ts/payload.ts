@@ -1,5 +1,6 @@
-// The hook payload, ported from src/loadguard-hook.c (read_stdin, valid_utf8,
-// parse_payload, bash_tool_input). Fail open: anything unreadable is null.
+// The hook payload, ported from the C hook, src/loadguard-hook.c until k30
+// (read_stdin, valid_utf8, parse_payload, bash_tool_input). Fail open:
+// anything unreadable is null.
 import { type Bytes, fromBuffer, validUtf8 } from "./bytes.js";
 import { get, type JValue, parse, str } from "./cjson.js";
 

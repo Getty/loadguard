@@ -49,9 +49,9 @@ every line and runs it. Linux only: `gettyBun.platforms` and the pin block's
   per hook under dash.
 - `bin/loadguard` is `exec sh …/getty-bun.sh run dist/cli.js "$@"`: a CLI
   started by hand may install, and says why when it cannot (exit 1).
-- Until k30 the C hook, `hooks/loadguard*`, `lib/` (with the Python CLI as
-  `lib/loadguard-cli`) and `winlaunch/` stay as the parity oracle, wired to
-  nothing.
+- Since k30 there is no C hook, no Python and no `winlaunch/`: what they
+  answered is frozen in `t/golden/` (its README), replayed by
+  `ts/test/golden.test.ts`.
 
 ## Claude Code
 
@@ -61,7 +61,7 @@ every line and runs it. Linux only: `gettyBun.platforms` and the pin block's
   `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision":
   "allow"|"deny"|"ask", "permissionDecisionReason": "…", "updatedInput": {…}}}`.
   `updatedInput` **replaces** `tool_input`, no merge (recorded k7, Claude Code
-  2.1.283, `t/test_updated_input.py`): a key left out is gone. Copy every key of
+  2.1.283, `ts/test/fixtures.test.ts`): a key left out is gone. Copy every key of
   the incoming `tool_input` — only those the model set are there — and change
   `command`. It takes effect without `permissionDecision`. Permission rules are
   checked against the **rewritten** command (k3, live): a rewrite breaks the
@@ -69,7 +69,7 @@ every line and runs it. Linux only: `gettyBun.platforms` and the pin block's
 - The deny reason is shown to the model. With the context line it is loadguard's
   only voice: short, numbers, one concrete alternative. Print the JSON without a
   trailing newline (the form k7 recorded working).
-- `UserPromptSubmit`/`SessionStart` (k6): same starter and binary, branching on
+- `UserPromptSubmit`/`SessionStart` (k6): same starter and entry, branching on
   `hook_event_name`. Output `{"hookSpecificOutput": {"hookEventName": "<event>",
   "additionalContext": "…"}}` — a system reminder next to the prompt / before
   the first one. Plain stdout reaches the context too, but Codex (k11) rejects

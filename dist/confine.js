@@ -985,10 +985,9 @@ function descendants(root, pid) {
   } catch (e) {
     throw new PyError("OSError", String(e));
   }
+  names = names.filter((name) => /^[0-9]+$/.test(name)).sort((a, b) => Number(a) - Number(b) || (a < b ? -1 : 1));
   const children = new Map;
   for (const name of names) {
-    if (!/^[0-9]+$/.test(name))
-      continue;
     try {
       const child = pyInt(name), parent = ppid(root, child);
       const list = children.get(parent);

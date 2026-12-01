@@ -1,6 +1,6 @@
-// Measurement, ported from src/loadguard-hook.c (slurp, meminfo, avg10,
-// read_pressure, zram_fill, psi_some). `root` prefixes every path: "" in
-// production, a fixture tree in the test driver.
+// Measurement, ported from the C hook, src/loadguard-hook.c until k30 (slurp,
+// meminfo, avg10, read_pressure, zram_fill, psi_some). `root` prefixes every
+// path: "" in production, a fixture tree in the test driver.
 import { closeSync, constants, openSync, readdirSync, readSync } from "node:fs";
 import { type Bytes, cstr, fromBuffer, int32, number, pathOf, strtod, u64 } from "./bytes.js";
 

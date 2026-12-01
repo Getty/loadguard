@@ -2,7 +2,7 @@
 // SessionStart status line as a handler for @getty/agent-bun-runtime's
 // main(). The decision is objection() and situation() of ts/decide.ts,
 // unchanged; the SDK reads stdin, its codec writes the host's JSON (with a
-// trailing LF the C hook does not print). The host is the entry's argument,
+// trailing LF the C hook did not print). The host is the entry's argument,
 // never the environment or the payload: from_codex() has no part here.
 import { type HookEffect, type HookHandler, main, type MainOptions } from "@getty/agent-bun-runtime";
 import { type Bytes, cstr, toBuffer, utf8Bytes } from "./bytes.js";

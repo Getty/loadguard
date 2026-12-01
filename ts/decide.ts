@@ -1,5 +1,6 @@
-// The decision, ported from src/loadguard-hook.c: limits (env_int, limit,
-// throttle_off, default_slots), the reason and context texts
+// The decision, ported from the C hook (src/loadguard-hook.c until k30):
+// limits (env_int, limit, throttle_off, default_slots), the reason and
+// context texts
 // (pressure_figures, measures, advice, situation), under_pressure, no_room,
 // objection, from_codex, context_event, respond and hook.
 import { availableParallelism } from "node:os";
@@ -46,9 +47,16 @@ export function throttleOff(): boolean {
   return getenv("LOADGUARD_THROTTLE") === "0";
 }
 
+let nprocOverride: number | null = null;
+
+/** The test driver's LOADGUARD_TEST_NPROC: the goldens of t/golden/ answer for the recording host's CPU count. */
+export function setNproc(n: number): void {
+  nprocOverride = n;
+}
+
 /** max(1, nproc / 2), nproc as `nproc` counts: the CPUs we may run on. */
 export function defaultSlots(): number {
-  const n = availableParallelism();
+  const n = nprocOverride ?? availableParallelism();
   return n >= 2 ? Math.floor(n / 2) : 1;
 }
 

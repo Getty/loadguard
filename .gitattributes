@@ -1,4 +1,4 @@
 # Line endings stay LF in every checkout, whatever core.autocrlf says: the
-# hooks are shell and Python scripts with a shebang.
+# starters, bin/loadguard and the check scripts are shell scripts, and the
+# goldens are compared byte for byte.
 * text=auto eol=lf
-*.exe binary

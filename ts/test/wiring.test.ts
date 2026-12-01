@@ -364,13 +364,14 @@ describe("the hook lines through the starter", () => {
 
 describe("dist/confine.js", () => {
   const START = fixture("events/session-start.json");
-  // Every answer here returns before busctl (t/test_confine.py Entry).
+  // Every answer here returns before busctl.
   const WORDS = ["no-session\n", "no-bus\n", "already\n", "no-linger\n", "no-cgroup-v2\n"];
 
   test("a SessionStart payload: exit 0 and not a byte", () => {
     for (const host of HOST_NAMES) {
       expect(confineEntry([host], START)).toEqual({ rc: 0, stdout: "", stderr: "" });
       expect(confineEntry([host], fixture("codex/session-start.json"))).toEqual({ rc: 0, stdout: "", stderr: "" });
+      expect(confineEntry([host], Uint8Array.from([0xef, 0xbb, 0xbf, ...START]))).toEqual({ rc: 0, stdout: "", stderr: "" });
     }
   });
 

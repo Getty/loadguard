@@ -53,6 +53,31 @@ describe("effects", () => {
     expect(hook("codex", THRASH, start)).toBe(context("SessionStart", LINE + "."));
   });
 
+  test("the bytes, whatever environment the other host would give", async () => {
+    // Neither Codex's variables nor Claude Code's change a byte, nor does a turn_id or its absence.
+    const plugin = "/home/getty/.codex/plugins/cache/getty/loadguard/0.2.0", data = "/home/getty/.codex/plugins/data/loadguard-getty";
+    const envs = [{}, { PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_ROOT: plugin, PLUGIN_DATA: data, CLAUDE_PLUGIN_DATA: data },
+      { CLAUDE_PROJECT_DIR: "/home/getty/dev/x", CLAUDE_PLUGIN_ROOT: "/home/getty/.claude/plugins/cache/getty/loadguard/0.2.0",
+        CLAUDE_PLUGIN_DATA: "/home/getty/.claude/plugins/data/loadguard-getty" }];
+    const fromCodex = json({ ...await fixtureJson("codex/pre-tool-use.json"), tool_input: { command: "make test" } });
+    const prompt = json(await fixtureJson("events/user-prompt-submit.json"));
+    const start = json(await fixtureJson("codex/session-start.json"));
+    for (const env of envs) {
+      for (const stdin of [payload("make test"), fromCodex]) {
+        expect(hook("claude-code", THRASH, stdin, env)).toBe(deny(REASON + "."));
+        expect(hook("codex", THRASH, stdin, env)).toBe(deny(REASON));
+      }
+      expect(hook("claude-code", THRASH, prompt, env)).toBe(context("UserPromptSubmit", LINE + "; see `loadguard status`."));
+      expect(hook("codex", THRASH, prompt, env)).toBe(context("UserPromptSubmit", LINE + "."));
+      expect(hook("codex", THRASH, start, env)).toBe(context("SessionStart", LINE + "."));
+    }
+    // Literally, once: the form the hosts parse.
+    expect(hook("claude-code", THRASH, payload("make test"))).toBe(
+      '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":' +
+      '"loadguard: heavy command refused (make test): memory pressure full=59.9% (limit 10%), swap 100% used (limit 90%).' +
+      '\\nWait and retry later; light commands (git status, ls, cat) still run."}}\n');
+  });
+
   test("no decision: light commands, other tools, other events, the throttle off", async () => {
     const busy = await tree(THRASH, ["idle-sessions", "prove-chain"]);
     for (const host of HOSTS) {
@@ -83,20 +108,45 @@ describe("fail open and silent", () => {
     ["empty", new Uint8Array(0)],
     ["blank", encoder.encode(" \n")],
     ["not JSON", encoder.encode("not json")],
+    ["a cut-off literal", encoder.encode("nul")],
+    ["an open brace", encoder.encode("{")],
     ["cut short", heavy().slice(0, -1)],
+    ["a comma before the end", Uint8Array.from([...heavy().slice(0, -1), 0x2c, 0x7d])],
     ["no object", encoder.encode('["Bash"]')],
+    ["an empty list", encoder.encode("[]")],
+    ["a string", encoder.encode('"Bash"')],
     ["not UTF-8", Uint8Array.from([...heavy().slice(0, -1), 0x2c, 0x22, 0xff, 0x22, 0x3a, 0x31, 0x7d])],
     ["over 8 MiB", sized((8 << 20) + 1)],
+    ["9 MiB", sized(9 << 20)],
     ["hook_event_name a number", heavy({ hook_event_name: 7 })],
+    ["hook_event_name null", heavy({ hook_event_name: null })],
     ["session_id a number", heavy({ session_id: 123 })],
     ["cwd a list", heavy({ cwd: ["/"] })],
     ["tool_name a number", heavy({ tool_name: 7 })],
+    ["tool_name an object", heavy({ tool_name: {} })],
   ];
 
   test("the control: intact, and up to 8 MiB, the command is denied", () => {
     for (const host of HOSTS) {
       expect(hook(host, THRASH, heavy())).toContain('"permissionDecision":"deny"');
+      expect(hook(host, THRASH, sized(2 << 20))).toContain('"permissionDecision":"deny"');
       expect(hook(host, THRASH, sized(8 << 20))).toContain('"permissionDecision":"deny"');
+    }
+  });
+
+  test("Codex: turn_id a number is refused; Claude Code's payloads have none", () => {
+    for (const r of [driver(["hook", "codex", THRASH], heavy({ turn_id: 5 })), hookEntry(["codex"], heavy({ turn_id: 5 }))]) {
+      expect([r.rc, r.stdout]).toEqual([0, ""]);
+      expect(r.stderr).toMatch(REFUSED);
+    }
+  });
+
+  test("keys the SDK does not check, wrongly typed: no command, silent, no line", () => {
+    for (const host of HOSTS) {
+      for (const extra of [{ tool_input: null }, { tool_input: "make test" }, { tool_input: ["make test"] },
+        { tool_input: { command: 7 } }, { tool_input: { command: ["make"] } }, { tool_input: {} }, { tool_name: "bash" },
+        { hook_event_name: "PostToolUse" }, { hook_event_name: "Stop" }])
+        expect(driver(["hook", host, THRASH], heavy(extra))).toEqual({ rc: 0, stdout: "", stderr: "" });
     }
   });
 
@@ -112,7 +162,7 @@ describe("fail open and silent", () => {
   }
 
   test("no host or an unknown one: exit 0, nothing on stdout", () => {
-    for (const args of [[], ["gemini"], ["Codex"], [""]]) {
+    for (const args of [[], ["gemini"], ["claude-code "], ["Codex"], [""]]) {
       const r = hookEntry(args, heavy());
       expect([r.rc, r.stdout]).toEqual([0, ""]);
       expect(r.stderr).toMatch(/^loadguard: pass-through \(unknown host [^\n]+\)\n$/);
@@ -121,6 +171,33 @@ describe("fail open and silent", () => {
 
   test("the entry on the live host: a light command passes without a byte", () => {
     for (const host of HOSTS) expect(hookEntry([host], payload("git status"))).toEqual({ rc: 0, stdout: "", stderr: "" });
+  });
+
+  test("the entry on the live host: a context event exits 0 with nothing or the one line", async () => {
+    // Exit 2 on UserPromptSubmit would block the prompt and erase it. The low
+    // limits force the line wherever swap is in use: no load needed.
+    const events: [string, Uint8Array][] = [
+      ["UserPromptSubmit", json(await fixtureJson("events/user-prompt-submit.json"))],
+      ["SessionStart", json(await fixtureJson("events/session-start.json"))],
+      ["UserPromptSubmit", json(await fixtureJson("codex/user-prompt-submit.json"))],
+      ["SessionStart", json(await fixtureJson("codex/session-start.json"))],
+    ];
+    for (const env of [{}, { LOADGUARD_THROTTLE: "0" }, { LOADGUARD_PSI_FULL: "1", LOADGUARD_SWAP_USED: "1" }]) {
+      for (const host of HOSTS) {
+        for (const [event, stdin] of events) {
+          const r = hookEntry([host], stdin, baseEnv(env));
+          expect([r.rc, r.stderr]).toEqual([0, ""]);
+          if (r.stdout === "") continue;
+          expect(r.stdout.endsWith("}}\n") && r.stdout.indexOf("\n") === r.stdout.length - 1).toBe(true);
+          const doc = JSON.parse(r.stdout) as { hookSpecificOutput: Record<string, string> };
+          expect(Object.keys(doc)).toEqual(["hookSpecificOutput"]);
+          expect(Object.keys(doc.hookSpecificOutput)).toEqual(["hookEventName", "additionalContext"]);
+          expect(doc.hookSpecificOutput["hookEventName"]).toBe(event);
+          expect(doc.hookSpecificOutput["additionalContext"]).toStartWith("loadguard: memory pressure ");
+          expect("LOADGUARD_THROTTLE" in env).toBe(false);
+        }
+      }
+    }
   });
 
   test("in process: stdout is never written, stderr once", async () => {

@@ -801,10 +801,9 @@ function descendants(root, pid) {
   } catch (e) {
     throw new PyError("OSError", String(e));
   }
+  names = names.filter((name) => /^[0-9]+$/.test(name)).sort((a, b) => Number(a) - Number(b) || (a < b ? -1 : 1));
   const children = new Map;
   for (const name of names) {
-    if (!/^[0-9]+$/.test(name))
-      continue;
     try {
       const child = pyInt(name), parent = ppid(root, child);
       const list = children.get(parent);
@@ -2083,8 +2082,12 @@ function limit(which, def) {
 function throttleOff() {
   return getenv("LOADGUARD_THROTTLE") === "0";
 }
+var nprocOverride = null;
+function setNproc(n) {
+  nprocOverride = n;
+}
 function defaultSlots() {
-  const n = availableParallelism();
+  const n = nprocOverride ?? availableParallelism();
   return n >= 2 ? Math.floor(n / 2) : 1;
 }
 
@@ -2328,6 +2331,7 @@ var package_default = {
   scripts: {
     build: "bun build --target=bun --outdir=dist ts/hook.ts ts/driver.ts ts/confine.ts ts/watch.ts ts/cli.ts",
     "check-dist": "sh ts/check-dist.sh",
+    "check-scratch": "sh ts/check-scratch.sh",
     typecheck: "tsc -p tsconfig.json",
     test: "bun test ./ts/test/"
   },

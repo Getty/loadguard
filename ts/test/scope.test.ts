@@ -1,7 +1,7 @@
 // ts/scope.ts, the port of lib/loadguard/confine.py: the busctl argv, the
-// names, and one real transient scope around `sleep` with tiny limits
-// (t/test_confine.py RealScope). The full fake-host suite runs against this
-// code through t/test_parity.py. Real systemd only as --user scopes named
+// names, and one real transient scope around `sleep` with tiny limits.
+// The fake-host suite is frozen in t/golden/ (golden.test.ts:
+// FindSession … FailOpen). Real systemd only as --user scopes named
 // loadguard-test-*, removed again; skipped without busctl, a user bus or
 // memory delegation. Nothing here allocates memory on purpose.
 import { describe, expect, test } from "bun:test";

@@ -1,5 +1,5 @@
 // The learned list (k15) for `loadguard learned` / `forget` and doctor's
-// watcher check, ported from lib/loadguard/learn.py (state_dir, list_path,
+// watcher check, ported from lib/loadguard/learn.py, Python until k30 (state_dir, list_path,
 // parse, read, rewrite, forget, watch_file, watcher). The hook's own reading
 // is ts/learned.ts; this is the CLI's, with Python's text rules: the file
 // decoded as UTF-8 with replacement, one JSON document per "\n" line, and
@@ -195,7 +195,8 @@ function watchFile(runtimeDir: string, scope: string): string {
 }
 
 /**
- * Is this argv a watcher? The C binary's `loadguard-hook --watch PID`, or
+ * Is this argv a watcher? The C binary's `loadguard-hook --watch PID` (one
+ * still running from before the update to Bun), or
  * dist/watch.js as ts/scope.ts starts it: `bun <flags> .../watch.js PID`.
  */
 function isWatcher(argv: string[]): boolean {

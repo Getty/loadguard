@@ -1,8 +1,8 @@
 // The decision through the bundled driver against the fixture trees of
 // t/fixtures/: measurement, slot scan, deny reasons, the context line, the
-// Codex spellings, the report modes and the learned list. The cases of
-// t/test_throttle.py and t/test_learn.py that carry the design; the Python
-// suite keeps the rest and the C oracle until the switch (B7).
+// Codex spellings, the report modes and the learned list. The cases that
+// carry the design, readable as tests; every call the C oracle answered is
+// replayed by golden.test.ts (t/golden/).
 import { afterAll, describe, expect, test } from "bun:test";
 import { unlinkSync } from "node:fs";
 import { join } from "node:path";

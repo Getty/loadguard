@@ -62,8 +62,8 @@ PreToolUse or UserPromptSubmit payload as Codex's, which gets the reason
 without its final period and the context line without the pointer to
 `loadguard status`. `session-start.json` has no `turn_id` (nor has the
 struct); the tests give it the environment Codex gives a plugin's hooks,
-`PLUGIN_ROOT` = `CLAUDE_PLUGIN_ROOT` (`CODEX_ENV` in
-`t/test_throttle.py`).
+`PLUGIN_ROOT` = `CLAUDE_PLUGIN_ROOT` (`host_env.codex` in
+`t/golden/manifest.json`).
 
 ## `updated-input/` — recorded, pins `updatedInput` semantics
 
@@ -76,7 +76,7 @@ The model sent `description` and `timeout`; `updatedInput` carried only `command
 | `probe-a` | `updatedInput` `echo LOADGUARD_PROBE_A` → `…_B`, **no** `permissionDecision` | `…_B` ran; PostToolUse `tool_input` = `{"command": "echo LOADGUARD_PROBE_B"}` |
 | `probe-c` | `updatedInput` `…_C` → `…_D`, `permissionDecision: allow` | `…_D` ran; `tool_input` = `{"command": "echo LOADGUARD_PROBE_D"}` |
 
-Asserted by `t/test_updated_input.py`.
+Asserted by `ts/test/fixtures.test.ts`.
 
 ## `shells/` — recorded, the shell behind a Bash call (k15, Codex k16)
 
@@ -111,10 +111,10 @@ script `exec`s `/bin/bash -c '<command>'` (the rollout records the call as
 (`sleep 45; echo "lg probe" 'x'`: quotes, a `;` list, so bash stays with
 `sleep` as its child).
 
-`t/test_learn.py` requires the extraction to give back `command` byte for
-byte — Claude Code's form from `claude-code.json`, Codex's from
-`codex.json` — and builds its scenario wrappers the same way
-(`claude_wrapper()`, checked against these). The Codex chain's shell,
+`ts/test/classify.test.ts` requires the extraction to give back `command`
+byte for byte — Claude Code's form from `claude-code.json`, Codex's from
+`codex.json` — and the watcher's scenarios in `t/golden/Watch.jsonl` hold
+wrappers of the same form. The Codex chain's shell,
 `procs/codex-session.json` pid 7203, has the recorded form.
 
 # Measurement fixtures
@@ -148,7 +148,7 @@ recorded; `Swap:` is the sum of all swap devices (on reuben, per `/proc/swaps` a
 
 ## `procs/` — running processes, as JSON specs
 
-**Reconstructed by hand** (k4) for the slot scan; `t/test_throttle.py` turns each
+**Reconstructed by hand** (k4) for the slot scan; `tree()` in `ts/test/helpers.ts` turns each
 spec into `/proc/<pid>/{stat,cmdline,cgroup,cwd}` on top of a `proc/` tree. JSON,
 not raw `/proc` files, so a diff shows the argv. Shapes follow what reuben showed
 live on 2026-09-26 (read-only): Claude Code's wrapper

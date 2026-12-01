@@ -1,6 +1,6 @@
 // Heavy slots: one pass over /proc, processes under app-loadguard.slice.
-// Ported from src/loadguard-hook.c (sanitize, read_ppid, learned_shell,
-// process_kind, heavy_above, describe, scan_slots).
+// Ported from the C hook, src/loadguard-hook.c until k30 (sanitize, read_ppid,
+// learned_shell, process_kind, heavy_above, describe, scan_slots).
 import { readlinkSync } from "node:fs";
 import { type Bytes, cstr, fit, fromBuffer, isDigit, isSpace, pathOf, validUtf8 } from "./bytes.js";
 import { base, classify, Harness, Kind, MAX_WORDS, shellCommand, splitArgv } from "./classify.js";
