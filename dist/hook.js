@@ -406,320 +406,6 @@ function describe2(value) {
     return value.message || value.name;
   return String(value);
 }
-// node_modules/@getty/agent-bun-runtime/dist/claude-code.js
-var LIFTED_COMMON = ["session_id", "cwd"];
-var EVENTS = {
-  SessionStart: {
-    placement: "session-start-input"
-  },
-  UserPromptSubmit: {
-    placement: "prompt-input"
-  },
-  PreToolUse: {
-    tool: true
-  },
-  PostToolUse: {
-    placement: "tool-result",
-    tool: true
-  },
-  CwdChanged: {}
-};
-var HOST = { kind: "claude-code", surface: "command-hook" };
-function isClaudeCodeEvent(name) {
-  return Object.hasOwn(EVENTS, name);
-}
-function typeName(value) {
-  if (value === null)
-    return "null";
-  if (Array.isArray(value))
-    return "an array";
-  return typeof value === "object" ? "an object" : `a ${typeof value}`;
-}
-function inputInvalid(message) {
-  return new AgentRuntimeError("HOOK_INPUT_INVALID", "decode", message);
-}
-function unsupported2(message) {
-  return new AgentRuntimeError("HOOK_EFFECT_UNSUPPORTED", "encode", message);
-}
-function checkString(input, key, event) {
-  const value = input[key];
-  if (value === undefined || typeof value === "string")
-    return;
-  throw inputInvalid(`Claude Code ${event} input: ${key} is ${typeName(value)}, expected a string`);
-}
-function stringField(input, key) {
-  const value = input[key];
-  return typeof value === "string" ? value : undefined;
-}
-var claudeCode = defineCodec("claude-code", {
-  decode(input, { processCwd }) {
-    const event = input.hook_event_name;
-    if (typeof event !== "string") {
-      throw inputInvalid(`Claude Code input: hook_event_name is ${typeName(event)}, expected a string`);
-    }
-    if (!isClaudeCodeEvent(event))
-      return decodeGenericEvent(HOST, event, input, { processCwd });
-    const rule = EVENTS[event];
-    for (const key of LIFTED_COMMON)
-      checkString(input, key, event);
-    if (rule.tool === true)
-      checkString(input, "tool_name", event);
-    const toolName = stringField(input, "tool_name");
-    const tool = rule.tool === true && toolName !== undefined && input.tool_input !== undefined ? { name: toolName, input: input.tool_input } : undefined;
-    return createInvocation({
-      host: HOST,
-      nativeEvent: event,
-      processCwd,
-      hostWorkingDirectory: stringField(input, "cwd"),
-      hostSessionId: stringField(input, "session_id"),
-      tool,
-      nativeInput: input
-    });
-  },
-  encode(effects, invocation) {
-    if (effects.length === 1 && effects[0]?.kind === "no-decision")
-      return "";
-    const event = invocation.event.nativeName;
-    if (!isClaudeCodeEvent(event)) {
-      throw unsupported2(`the Claude Code codec has no rules for event ${JSON.stringify(event)}: only no-decision`);
-    }
-    let systemMessage;
-    let additionalContext;
-    let permission;
-    let updatedInput;
-    for (const effect of effects) {
-      switch (effect.kind) {
-        case "notify-user":
-          systemMessage = effect.text;
-          break;
-        case "add-context": {
-          const placement = EVENTS[event].placement;
-          if (placement === undefined) {
-            throw unsupported2(`Claude Code ${event} cannot deliver add-context`);
-          }
-          if (effect.placement !== placement) {
-            throw unsupported2(`Claude Code ${event} cannot deliver add-context at placement ${JSON.stringify(effect.placement)}, only ${placement}`);
-          }
-          additionalContext = effect.text;
-          break;
-        }
-        case "tool-permission":
-          if (event !== "PreToolUse")
-            throw unsupported2(`Claude Code ${event} cannot deliver tool-permission`);
-          permission = effect;
-          break;
-        case "tool-input":
-          if (event !== "PreToolUse")
-            throw unsupported2(`Claude Code ${event} cannot deliver tool-input`);
-          updatedInput = effect.input;
-          break;
-        default: {
-          const kind = effect.kind;
-          throw unsupported2(`Claude Code ${event} cannot deliver effect ${JSON.stringify(kind)} in this list`);
-        }
-      }
-    }
-    if (permission?.decision === "deny" && updatedInput !== undefined) {
-      throw unsupported2(`Claude Code ${event} cannot deliver tool-input with a tool-permission deny`);
-    }
-    const specific = {};
-    if (permission !== undefined) {
-      specific.permissionDecision = permission.decision;
-      if (permission.reason !== undefined)
-        specific.permissionDecisionReason = permission.reason;
-    }
-    if (updatedInput !== undefined)
-      specific.updatedInput = updatedInput;
-    if (additionalContext !== undefined)
-      specific.additionalContext = additionalContext;
-    const output = {};
-    if (systemMessage !== undefined)
-      output.systemMessage = systemMessage;
-    if (Object.keys(specific).length > 0)
-      output.hookSpecificOutput = { hookEventName: event, ...specific };
-    if (Object.keys(output).length === 0)
-      throw unsupported2("the Claude Code codec received no effect to deliver");
-    return `${JSON.stringify(output)}
-`;
-  }
-});
-
-// node_modules/@getty/agent-bun-runtime/dist/codex.js
-var EVENTS2 = {
-  SessionStart: {
-    lifts: [],
-    placement: "session-start-input"
-  },
-  SubagentStart: {
-    lifts: ["turn_id"],
-    placement: "subagent-input"
-  },
-  UserPromptSubmit: {
-    lifts: ["turn_id"],
-    placement: "prompt-input"
-  },
-  PreToolUse: {
-    lifts: ["turn_id", "tool_name"]
-  },
-  PostToolUse: {
-    lifts: ["turn_id", "tool_name"],
-    placement: "tool-result"
-  }
-};
-var COMMAND_TOOLS = ["Bash", "apply_patch"];
-var HOST2 = { kind: "codex", surface: "command-hook" };
-var LONE_SURROGATE = /\p{Cs}/u;
-var RUST_BLANK = /^\p{White_Space}*$/u;
-function isCodexEvent(name) {
-  return Object.hasOwn(EVENTS2, name);
-}
-function typeName2(value) {
-  if (value === null)
-    return "null";
-  if (Array.isArray(value))
-    return "an array";
-  return typeof value === "object" ? "an object" : `a ${typeof value}`;
-}
-function inputInvalid2(message) {
-  return new AgentRuntimeError("HOOK_INPUT_INVALID", "decode", message);
-}
-function unsupported3(message) {
-  return new AgentRuntimeError("HOOK_EFFECT_UNSUPPORTED", "encode", message);
-}
-function stringField2(input, key) {
-  const value = input[key];
-  return typeof value === "string" ? value : undefined;
-}
-function hasLoneSurrogate(value) {
-  if (typeof value === "string")
-    return LONE_SURROGATE.test(value);
-  if (typeof value !== "object" || value === null)
-    return false;
-  if (Array.isArray(value))
-    return value.some(hasLoneSurrogate);
-  return Object.entries(value).some(([key, child]) => LONE_SURROGATE.test(key) || hasLoneSurrogate(child));
-}
-var codex = defineCodec("codex", {
-  decode(input, { processCwd }) {
-    const event = input.hook_event_name;
-    if (typeof event !== "string") {
-      throw inputInvalid2(`Codex input: hook_event_name is ${typeName2(event)}, expected a string`);
-    }
-    if (!isCodexEvent(event))
-      return decodeGenericEvent(HOST2, event, input, { processCwd });
-    const lifts = EVENTS2[event].lifts;
-    for (const key of ["session_id", "cwd", ...lifts]) {
-      const value = input[key];
-      if (value === undefined || typeof value === "string")
-        continue;
-      throw inputInvalid2(`Codex ${event} input: ${key} is ${typeName2(value)}, expected a string`);
-    }
-    const toolName = stringField2(input, "tool_name");
-    const hasTool = lifts.includes("tool_name") && toolName !== undefined && "tool_input" in input;
-    return createInvocation({
-      host: HOST2,
-      nativeEvent: event,
-      processCwd,
-      hostWorkingDirectory: stringField2(input, "cwd"),
-      hostSessionId: stringField2(input, "session_id"),
-      hostTurnId: lifts.includes("turn_id") ? stringField2(input, "turn_id") : undefined,
-      tool: hasTool ? { name: toolName, input: input.tool_input } : undefined,
-      nativeInput: input
-    });
-  },
-  encode(effects, invocation) {
-    const event = invocation.event.nativeName;
-    if (effects.every((effect) => effect.kind === "no-decision"))
-      return "";
-    if (!isCodexEvent(event)) {
-      throw unsupported3(`the Codex codec has no rules for event ${JSON.stringify(event)}: only no-decision`);
-    }
-    const kinds = effects.map((effect) => effect.kind);
-    if (event === "PreToolUse" && kinds.includes("tool-permission") && kinds.includes("tool-input")) {
-      throw unsupported3("Codex PreToolUse cannot deliver tool-permission and tool-input together: Codex fails the hook on updatedInput beside deny, and its allow beside updatedInput grants nothing");
-    }
-    let specific;
-    let systemMessage;
-    for (const effect of effects) {
-      switch (effect.kind) {
-        case "no-decision":
-          break;
-        case "notify-user":
-          if (LONE_SURROGATE.test(effect.text)) {
-            throw unsupported3(`Codex ${event} cannot deliver notify-user text with an unpaired UTF-16 surrogate`);
-          }
-          systemMessage = effect.text;
-          break;
-        case "add-context":
-          specific = encodeContext(event, effect);
-          break;
-        case "tool-permission":
-          if (event !== "PreToolUse")
-            throw unsupported3(`Codex ${event} cannot deliver tool-permission, only PreToolUse`);
-          specific = encodePermission(effect);
-          break;
-        case "tool-input":
-          if (event !== "PreToolUse")
-            throw unsupported3(`Codex ${event} cannot deliver tool-input, only PreToolUse`);
-          specific = encodeToolInput(effect, invocation);
-          break;
-        default: {
-          const kind = effect.kind;
-          throw unsupported3(`Codex ${event} cannot deliver effect ${JSON.stringify(kind)}`);
-        }
-      }
-    }
-    const output = {};
-    if (specific !== undefined)
-      output.hookSpecificOutput = { hookEventName: event, ...specific };
-    if (systemMessage !== undefined)
-      output.systemMessage = systemMessage;
-    return `${JSON.stringify(output)}
-`;
-  }
-});
-function encodeContext(event, effect) {
-  const placement = EVENTS2[event].placement;
-  if (effect.placement !== placement) {
-    const only = placement === undefined ? "it has no placement" : `only ${placement}`;
-    throw unsupported3(`Codex ${event} cannot deliver add-context at placement ${JSON.stringify(effect.placement)}, ${only}`);
-  }
-  if (LONE_SURROGATE.test(effect.text)) {
-    throw unsupported3(`Codex ${event} cannot deliver add-context text with an unpaired UTF-16 surrogate`);
-  }
-  return { additionalContext: effect.text };
-}
-function encodePermission(effect) {
-  if (effect.decision !== "deny") {
-    throw unsupported3(`Codex PreToolUse cannot deliver tool-permission ${JSON.stringify(effect.decision)}: Codex rejects allow and ask, only deny`);
-  }
-  const reason = effect.reason ?? "";
-  if (RUST_BLANK.test(reason)) {
-    throw unsupported3("Codex PreToolUse cannot deliver a deny whose reason is only white space");
-  }
-  if (LONE_SURROGATE.test(reason)) {
-    throw unsupported3("Codex PreToolUse cannot deliver a deny reason with an unpaired UTF-16 surrogate");
-  }
-  return { permissionDecision: "deny", permissionDecisionReason: reason };
-}
-function encodeToolInput(effect, invocation) {
-  const tool = invocation.tool;
-  if (tool === undefined) {
-    throw unsupported3("Codex PreToolUse cannot deliver tool-input without tool_name and tool_input in the input");
-  }
-  const input = effect.input;
-  if (COMMAND_TOOLS.includes(tool.name)) {
-    const keys = Object.keys(input);
-    if (keys.length !== 1 || keys[0] !== "command" || typeof input.command !== "string") {
-      throw unsupported3(`Codex PreToolUse cannot deliver tool-input for ${tool.name} other than exactly { command: string }: Codex reads nothing else`);
-    }
-  }
-  if (hasLoneSurrogate(input)) {
-    throw unsupported3("Codex PreToolUse cannot deliver tool-input with an unpaired UTF-16 surrogate in a key or string");
-  }
-  return { permissionDecision: "allow", updatedInput: input };
-}
-
 // ts/bytes.ts
 function fromBuffer(buf) {
   return Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength).toString("latin1");
@@ -2252,8 +1938,331 @@ function hook(root, payload) {
   ]);
 }
 
-// ts/handler.ts
+// node_modules/@getty/agent-bun-runtime/dist/claude-code.js
+var LIFTED_COMMON = ["session_id", "cwd"];
+var EVENTS = {
+  SessionStart: {
+    placement: "session-start-input"
+  },
+  UserPromptSubmit: {
+    placement: "prompt-input"
+  },
+  PreToolUse: {
+    tool: true
+  },
+  PostToolUse: {
+    placement: "tool-result",
+    tool: true
+  },
+  CwdChanged: {}
+};
+var HOST = { kind: "claude-code", surface: "command-hook" };
+function isClaudeCodeEvent(name) {
+  return Object.hasOwn(EVENTS, name);
+}
+function typeName(value) {
+  if (value === null)
+    return "null";
+  if (Array.isArray(value))
+    return "an array";
+  return typeof value === "object" ? "an object" : `a ${typeof value}`;
+}
+function inputInvalid(message) {
+  return new AgentRuntimeError("HOOK_INPUT_INVALID", "decode", message);
+}
+function unsupported2(message) {
+  return new AgentRuntimeError("HOOK_EFFECT_UNSUPPORTED", "encode", message);
+}
+function checkString(input, key, event) {
+  const value = input[key];
+  if (value === undefined || typeof value === "string")
+    return;
+  throw inputInvalid(`Claude Code ${event} input: ${key} is ${typeName(value)}, expected a string`);
+}
+function stringField(input, key) {
+  const value = input[key];
+  return typeof value === "string" ? value : undefined;
+}
+var claudeCode = defineCodec("claude-code", {
+  decode(input, { processCwd }) {
+    const event = input.hook_event_name;
+    if (typeof event !== "string") {
+      throw inputInvalid(`Claude Code input: hook_event_name is ${typeName(event)}, expected a string`);
+    }
+    if (!isClaudeCodeEvent(event))
+      return decodeGenericEvent(HOST, event, input, { processCwd });
+    const rule = EVENTS[event];
+    for (const key of LIFTED_COMMON)
+      checkString(input, key, event);
+    if (rule.tool === true)
+      checkString(input, "tool_name", event);
+    const toolName = stringField(input, "tool_name");
+    const tool = rule.tool === true && toolName !== undefined && input.tool_input !== undefined ? { name: toolName, input: input.tool_input } : undefined;
+    return createInvocation({
+      host: HOST,
+      nativeEvent: event,
+      processCwd,
+      hostWorkingDirectory: stringField(input, "cwd"),
+      hostSessionId: stringField(input, "session_id"),
+      tool,
+      nativeInput: input
+    });
+  },
+  encode(effects, invocation) {
+    if (effects.length === 1 && effects[0]?.kind === "no-decision")
+      return "";
+    const event = invocation.event.nativeName;
+    if (!isClaudeCodeEvent(event)) {
+      throw unsupported2(`the Claude Code codec has no rules for event ${JSON.stringify(event)}: only no-decision`);
+    }
+    let systemMessage;
+    let additionalContext;
+    let permission;
+    let updatedInput;
+    for (const effect of effects) {
+      switch (effect.kind) {
+        case "notify-user":
+          systemMessage = effect.text;
+          break;
+        case "add-context": {
+          const placement = EVENTS[event].placement;
+          if (placement === undefined) {
+            throw unsupported2(`Claude Code ${event} cannot deliver add-context`);
+          }
+          if (effect.placement !== placement) {
+            throw unsupported2(`Claude Code ${event} cannot deliver add-context at placement ${JSON.stringify(effect.placement)}, only ${placement}`);
+          }
+          additionalContext = effect.text;
+          break;
+        }
+        case "tool-permission":
+          if (event !== "PreToolUse")
+            throw unsupported2(`Claude Code ${event} cannot deliver tool-permission`);
+          permission = effect;
+          break;
+        case "tool-input":
+          if (event !== "PreToolUse")
+            throw unsupported2(`Claude Code ${event} cannot deliver tool-input`);
+          updatedInput = effect.input;
+          break;
+        default: {
+          const kind = effect.kind;
+          throw unsupported2(`Claude Code ${event} cannot deliver effect ${JSON.stringify(kind)} in this list`);
+        }
+      }
+    }
+    if (permission?.decision === "deny" && updatedInput !== undefined) {
+      throw unsupported2(`Claude Code ${event} cannot deliver tool-input with a tool-permission deny`);
+    }
+    const specific = {};
+    if (permission !== undefined) {
+      specific.permissionDecision = permission.decision;
+      if (permission.reason !== undefined)
+        specific.permissionDecisionReason = permission.reason;
+    }
+    if (updatedInput !== undefined)
+      specific.updatedInput = updatedInput;
+    if (additionalContext !== undefined)
+      specific.additionalContext = additionalContext;
+    const output = {};
+    if (systemMessage !== undefined)
+      output.systemMessage = systemMessage;
+    if (Object.keys(specific).length > 0)
+      output.hookSpecificOutput = { hookEventName: event, ...specific };
+    if (Object.keys(output).length === 0)
+      throw unsupported2("the Claude Code codec received no effect to deliver");
+    return `${JSON.stringify(output)}
+`;
+  }
+});
+
+// node_modules/@getty/agent-bun-runtime/dist/codex.js
+var EVENTS2 = {
+  SessionStart: {
+    lifts: [],
+    placement: "session-start-input"
+  },
+  SubagentStart: {
+    lifts: ["turn_id"],
+    placement: "subagent-input"
+  },
+  UserPromptSubmit: {
+    lifts: ["turn_id"],
+    placement: "prompt-input"
+  },
+  PreToolUse: {
+    lifts: ["turn_id", "tool_name"]
+  },
+  PostToolUse: {
+    lifts: ["turn_id", "tool_name"],
+    placement: "tool-result"
+  }
+};
+var COMMAND_TOOLS = ["Bash", "apply_patch"];
+var HOST2 = { kind: "codex", surface: "command-hook" };
+var LONE_SURROGATE = /\p{Cs}/u;
+var RUST_BLANK = /^\p{White_Space}*$/u;
+function isCodexEvent(name) {
+  return Object.hasOwn(EVENTS2, name);
+}
+function typeName2(value) {
+  if (value === null)
+    return "null";
+  if (Array.isArray(value))
+    return "an array";
+  return typeof value === "object" ? "an object" : `a ${typeof value}`;
+}
+function inputInvalid2(message) {
+  return new AgentRuntimeError("HOOK_INPUT_INVALID", "decode", message);
+}
+function unsupported3(message) {
+  return new AgentRuntimeError("HOOK_EFFECT_UNSUPPORTED", "encode", message);
+}
+function stringField2(input, key) {
+  const value = input[key];
+  return typeof value === "string" ? value : undefined;
+}
+function hasLoneSurrogate(value) {
+  if (typeof value === "string")
+    return LONE_SURROGATE.test(value);
+  if (typeof value !== "object" || value === null)
+    return false;
+  if (Array.isArray(value))
+    return value.some(hasLoneSurrogate);
+  return Object.entries(value).some(([key, child]) => LONE_SURROGATE.test(key) || hasLoneSurrogate(child));
+}
+var codex = defineCodec("codex", {
+  decode(input, { processCwd }) {
+    const event = input.hook_event_name;
+    if (typeof event !== "string") {
+      throw inputInvalid2(`Codex input: hook_event_name is ${typeName2(event)}, expected a string`);
+    }
+    if (!isCodexEvent(event))
+      return decodeGenericEvent(HOST2, event, input, { processCwd });
+    const lifts = EVENTS2[event].lifts;
+    for (const key of ["session_id", "cwd", ...lifts]) {
+      const value = input[key];
+      if (value === undefined || typeof value === "string")
+        continue;
+      throw inputInvalid2(`Codex ${event} input: ${key} is ${typeName2(value)}, expected a string`);
+    }
+    const toolName = stringField2(input, "tool_name");
+    const hasTool = lifts.includes("tool_name") && toolName !== undefined && "tool_input" in input;
+    return createInvocation({
+      host: HOST2,
+      nativeEvent: event,
+      processCwd,
+      hostWorkingDirectory: stringField2(input, "cwd"),
+      hostSessionId: stringField2(input, "session_id"),
+      hostTurnId: lifts.includes("turn_id") ? stringField2(input, "turn_id") : undefined,
+      tool: hasTool ? { name: toolName, input: input.tool_input } : undefined,
+      nativeInput: input
+    });
+  },
+  encode(effects, invocation) {
+    const event = invocation.event.nativeName;
+    if (effects.every((effect) => effect.kind === "no-decision"))
+      return "";
+    if (!isCodexEvent(event)) {
+      throw unsupported3(`the Codex codec has no rules for event ${JSON.stringify(event)}: only no-decision`);
+    }
+    const kinds = effects.map((effect) => effect.kind);
+    if (event === "PreToolUse" && kinds.includes("tool-permission") && kinds.includes("tool-input")) {
+      throw unsupported3("Codex PreToolUse cannot deliver tool-permission and tool-input together: Codex fails the hook on updatedInput beside deny, and its allow beside updatedInput grants nothing");
+    }
+    let specific;
+    let systemMessage;
+    for (const effect of effects) {
+      switch (effect.kind) {
+        case "no-decision":
+          break;
+        case "notify-user":
+          if (LONE_SURROGATE.test(effect.text)) {
+            throw unsupported3(`Codex ${event} cannot deliver notify-user text with an unpaired UTF-16 surrogate`);
+          }
+          systemMessage = effect.text;
+          break;
+        case "add-context":
+          specific = encodeContext(event, effect);
+          break;
+        case "tool-permission":
+          if (event !== "PreToolUse")
+            throw unsupported3(`Codex ${event} cannot deliver tool-permission, only PreToolUse`);
+          specific = encodePermission(effect);
+          break;
+        case "tool-input":
+          if (event !== "PreToolUse")
+            throw unsupported3(`Codex ${event} cannot deliver tool-input, only PreToolUse`);
+          specific = encodeToolInput(effect, invocation);
+          break;
+        default: {
+          const kind = effect.kind;
+          throw unsupported3(`Codex ${event} cannot deliver effect ${JSON.stringify(kind)}`);
+        }
+      }
+    }
+    const output = {};
+    if (specific !== undefined)
+      output.hookSpecificOutput = { hookEventName: event, ...specific };
+    if (systemMessage !== undefined)
+      output.systemMessage = systemMessage;
+    return `${JSON.stringify(output)}
+`;
+  }
+});
+function encodeContext(event, effect) {
+  const placement = EVENTS2[event].placement;
+  if (effect.placement !== placement) {
+    const only = placement === undefined ? "it has no placement" : `only ${placement}`;
+    throw unsupported3(`Codex ${event} cannot deliver add-context at placement ${JSON.stringify(effect.placement)}, ${only}`);
+  }
+  if (LONE_SURROGATE.test(effect.text)) {
+    throw unsupported3(`Codex ${event} cannot deliver add-context text with an unpaired UTF-16 surrogate`);
+  }
+  return { additionalContext: effect.text };
+}
+function encodePermission(effect) {
+  if (effect.decision !== "deny") {
+    throw unsupported3(`Codex PreToolUse cannot deliver tool-permission ${JSON.stringify(effect.decision)}: Codex rejects allow and ask, only deny`);
+  }
+  const reason = effect.reason ?? "";
+  if (RUST_BLANK.test(reason)) {
+    throw unsupported3("Codex PreToolUse cannot deliver a deny whose reason is only white space");
+  }
+  if (LONE_SURROGATE.test(reason)) {
+    throw unsupported3("Codex PreToolUse cannot deliver a deny reason with an unpaired UTF-16 surrogate");
+  }
+  return { permissionDecision: "deny", permissionDecisionReason: reason };
+}
+function encodeToolInput(effect, invocation) {
+  const tool = invocation.tool;
+  if (tool === undefined) {
+    throw unsupported3("Codex PreToolUse cannot deliver tool-input without tool_name and tool_input in the input");
+  }
+  const input = effect.input;
+  if (COMMAND_TOOLS.includes(tool.name)) {
+    const keys = Object.keys(input);
+    if (keys.length !== 1 || keys[0] !== "command" || typeof input.command !== "string") {
+      throw unsupported3(`Codex PreToolUse cannot deliver tool-input for ${tool.name} other than exactly { command: string }: Codex reads nothing else`);
+    }
+  }
+  if (hasLoneSurrogate(input)) {
+    throw unsupported3("Codex PreToolUse cannot deliver tool-input with an unpaired UTF-16 surrogate in a key or string");
+  }
+  return { permissionDecision: "allow", updatedInput: input };
+}
+
+// ts/host.ts
 var CODECS = { "claude-code": claudeCode, codex };
+function codecFor(host) {
+  return host !== undefined && Object.hasOwn(CODECS, host) ? CODECS[host] : undefined;
+}
+function unknownHost(host) {
+  return `loadguard: pass-through (unknown host ${JSON.stringify(host ?? null)})
+`;
+}
+
+// ts/handler.ts
 var PLACEMENTS2 = { UserPromptSubmit: "prompt-input", SessionStart: "session-start-input" };
 var NOTHING = { kind: "no-decision" };
 var LONE_SURROGATE2 = /\p{Cs}/u;
@@ -2283,10 +2292,9 @@ function handlerFor(root) {
   };
 }
 async function runHook(host, root, io = {}) {
-  const codec = host !== undefined && Object.hasOwn(CODECS, host) ? CODECS[host] : undefined;
+  const codec = codecFor(host);
   if (codec === undefined) {
-    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(`loadguard: pass-through (unknown host ${JSON.stringify(host ?? null)})
-`);
+    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(unknownHost(host));
     return 0;
   }
   return main({ ...io, codec, handler: handlerFor(root), onFailure: "silent", maxInputBytes: MAX_PAYLOAD });

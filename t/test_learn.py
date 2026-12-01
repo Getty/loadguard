@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 sys.path.insert(0, HERE)
 FIXTURES = os.path.join(ROOT, "t", "fixtures")
 SHELLS = os.path.join(FIXTURES, "shells")
-CLI = os.path.join(ROOT, "bin", "loadguard")
+CLI = os.path.join(ROOT, "lib", "loadguard-cli")
 
 from loadguard import build, cli, confine, learn  # noqa: E402
 from test_confine import Base as ConfineBase  # noqa: E402

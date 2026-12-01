@@ -6,14 +6,14 @@ user-invocable: false
 
 # loadguard — core
 
-loadguard is a Claude Code plugin, and a Codex one from the same
-`hooks/hooks.json` (k11): a `PreToolUse` hook on `Bash` that confines, limits
+loadguard is a Claude Code plugin, and a Codex one (k11, its hooks in
+`hooks/codex-hooks.json`): a `PreToolUse` hook on `Bash` that confines, limits
 and, under pressure, refuses
 AI-issued shell commands, and tells the model why. Design and rationale:
 `docs/design.md`. This skill holds what an implementer must not get wrong. The
 wire protocol per harness — payload shapes, event names, sandbox and trust
 quirks, the shell wrappers — lives in `loadguard-harness`; load it before
-touching `hooks/hooks.json` or `.codex-plugin/plugin.json`.
+touching a hook file or `.codex-plugin/plugin.json`.
 
 ## Invariants
 
@@ -22,8 +22,9 @@ touching `hooks/hooks.json` or `.codex-plugin/plugin.json`.
    byte on stdout. A broken guard must never brick every session on the host, and
    never show a hook error on every call. stderr may carry one line, which the hosts
    show only in a manual run or a debug log:
-   - C hook (wired until k23): `loadguard: pass-through (…)` for a payload it cannot
-     parse; nothing for an empty one.
+   - C hook (the parity oracle until k30, wired to nothing since k23):
+     `loadguard: pass-through (…)` for a payload it cannot parse; nothing for an
+     empty one.
    - TS entry `dist/hook.js <host>` (k20, SDK 0.2.0): `main()` with
      `onFailure: "silent"`, `maxInputBytes` 8 MiB. Whatever the SDK refuses — empty,
      cut short, not JSON, not UTF-8, over 8 MiB, no string `hook_event_name`,
@@ -32,7 +33,8 @@ touching `hooks/hooks.json` or `.codex-plugin/plugin.json`.
      unknown host argument with `loadguard: pass-through (unknown host …)`. Never
      `"open"` (exit 1 is a visible hook error) and never `"closed"` (exit 2 blocks
      every Bash call and erases the prompt on UserPromptSubmit).
-   Exit 0 covers the entry only: the starter's own failures are k23's to keep silent.
+   The starter's own failures (exit 1, and dash's exit 2 for a missing starter) are
+   kept silent by the `|| exit 0` of the hot hook lines (k23, `loadguard-harness`).
 2. **Cheap.** Runs before every Bash call of every session. No subprocess in the
    normal path (read `/proc` directly — no `jq`, `ps`, `free`), target < 30 ms.
    The hook path is C with vendored cJSON (Python startup alone costs ~180 ms on
@@ -146,8 +148,8 @@ entries. `LOADGUARD_LEARN=0` → no watcher, list ignored.
 - Writes (watcher, `loadguard forget`): `flock` on `learned.lock`, tmp +
   `fsync` + `rename`. Write on crossing `LOADGUARD_LEARN_RSS` (20 % of
   MemTotal, RSS sum of the subtree), at +10 %, and when the shell ends.
-- `hooks/hooks.json` stays byte-identical (Codex re-asks trust on change;
-  `test_hooks_json_unchanged`).
+- `hooks/codex-hooks.json` stays byte-identical (Codex re-asks trust on change;
+  "codex-hooks.json is unchanged" in `ts/test/wiring.test.ts`).
 
 ## CLI (k5)
 

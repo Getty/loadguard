@@ -4,14 +4,12 @@
 // unchanged; the SDK reads stdin, its codec writes the host's JSON (with a
 // trailing LF the C hook does not print). The host is the entry's argument,
 // never the environment or the payload: from_codex() has no part here.
-import { type HookCodec, type HookEffect, type HookHandler, main, type MainOptions } from "@getty/agent-bun-runtime";
-import { claudeCode } from "@getty/agent-bun-runtime/claude-code";
-import { codex } from "@getty/agent-bun-runtime/codex";
+import { type HookEffect, type HookHandler, main, type MainOptions } from "@getty/agent-bun-runtime";
 import { type Bytes, cstr, toBuffer, utf8Bytes } from "./bytes.js";
 import { newVerdict, objection, situation } from "./decide.js";
+import { codecFor, unknownHost } from "./host.js";
 import { MAX_PAYLOAD } from "./payload.js";
 
-const CODECS: Record<string, HookCodec> = { "claude-code": claudeCode, codex };
 const PLACEMENTS = { UserPromptSubmit: "prompt-input", SessionStart: "session-start-input" } as const;
 const NOTHING: HookEffect = { kind: "no-decision" };
 /** With the u flag a surrogate matches only where it stands alone. */
@@ -59,10 +57,9 @@ type Io = Pick<MainOptions, "stdin" | "stdout" | "stderr" | "env" | "cwd">;
  * unknown host, ends with nothing on stdout and one line on stderr.
  */
 export async function runHook(host: string | undefined, root: Bytes, io: Io = {}): Promise<number> {
-  const codec = host !== undefined && Object.hasOwn(CODECS, host) ? CODECS[host] : undefined;
+  const codec = codecFor(host);
   if (codec === undefined) {
-    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(
-      `loadguard: pass-through (unknown host ${JSON.stringify(host ?? null)})\n`);
+    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(unknownHost(host));
     return 0;
   }
   return main({ ...io, codec, handler: handlerFor(root), onFailure: "silent", maxInputBytes: MAX_PAYLOAD });

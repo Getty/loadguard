@@ -15,6 +15,7 @@ export const SLICE_CGROUP =
   "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-00000000-9000.scope";
 const DRIVER = join(ROOT, "dist", "driver.js");
 const HOOK = join(ROOT, "dist", "hook.js");
+const CONFINE = join(ROOT, "dist", "confine.js");
 const encoder = new TextEncoder();
 
 // One module instance serves every test file: an afterAll() here binds to the
@@ -116,6 +117,15 @@ export function driver(args: string[], stdin: Uint8Array = encoder.encode("{}"),
 /** dist/hook.js, the entry the hosts run, on the live host: `hook.js HOST`. */
 export function hookEntry(args: string[], stdin: Uint8Array, env = baseEnv()): Run {
   return bundle(HOOK, args, stdin, env);
+}
+
+/**
+ * dist/confine.js on the live host: `confine.js HOST [--status]`. Never with
+ * XDG_RUNTIME_DIR in env: without a user bus the entry answers before busctl,
+ * and the real session above the test run stays where it is.
+ */
+export function confineEntry(args: string[], stdin: Uint8Array): Run {
+  return bundle(CONFINE, args, stdin, { PATH: "/usr/bin:/bin", LOADGUARD_LEARN: "0" });
 }
 
 /** The hook's answer: "" or the deny reason; anything else fails. */

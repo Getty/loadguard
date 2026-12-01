@@ -2322,7 +2322,8 @@ var package_default = {
   type: "module",
   gettyBun: {
     contractVersion: 1,
-    bunVersion: "1.4.5"
+    bunVersion: "1.4.5",
+    platforms: ["linux"]
   },
   scripts: {
     build: "bun build --target=bun --outdir=dist ts/hook.ts ts/driver.ts ts/confine.ts ts/watch.ts ts/cli.ts",
