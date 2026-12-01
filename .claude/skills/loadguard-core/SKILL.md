@@ -6,14 +6,15 @@ user-invocable: false
 
 # loadguard — core
 
-loadguard is a Claude Code plugin, and a Codex one (k11, its hooks in
-`hooks/codex-hooks.json`): a `PreToolUse` hook on `Bash` that confines, limits
-and, under pressure, refuses
-AI-issued shell commands, and tells the model why. Design and rationale:
-`docs/design.md`. This skill holds what an implementer must not get wrong. The
-wire protocol per harness — payload shapes, event names, sandbox and trust
-quirks, the shell wrappers — lives in `loadguard-harness`; load it before
-touching a hook file or `.codex-plugin/plugin.json`.
+loadguard is a plugin for Claude Code and for Codex (k11): a `PreToolUse` hook
+on `Bash` that confines, limits and, under pressure, refuses AI-issued shell
+commands, and tells the model why. TypeScript under `ts/`, bundled into the
+committed `dist/`, run on the pinned Bun through the getty-bun starter
+(`bootstrap/getty-bun.sh`). Design and rationale: `docs/design.md`. This skill
+holds what an implementer must not get wrong. The wire protocol per harness —
+hook lines, payload shapes, event names, sandbox and trust quirks, the shell
+wrappers — lives in `loadguard-harness`; load it before touching a hook file
+or a plugin manifest.
 
 ## Invariants
 
@@ -22,25 +23,33 @@ touching a hook file or `.codex-plugin/plugin.json`.
    byte on stdout. A broken guard must never brick every session on the host, and
    never show a hook error on every call. stderr may carry one line, which the hosts
    show only in a manual run or a debug log:
-   - Entry `dist/hook.js <host>` (k20, SDK 0.2.0): `main()` with
-     `onFailure: "silent"`, `maxInputBytes` 8 MiB. Whatever the SDK refuses — empty,
+   - Entry `dist/hook.js <host>` (`ts/hook.ts`, `ts/handler.ts`; SDK
+     `@getty/agent-bun-runtime` 0.2.0): `main()` with `onFailure: "silent"`,
+     `maxInputBytes` 8 MiB. Whatever the SDK refuses — empty,
      cut short, not JSON, not UTF-8, over 8 MiB, no string `hook_event_name`,
      `session_id`/`cwd`/`tool_name` (Codex: `turn_id`) not a string, a throwing
      handler — ends with `agent-bun-runtime: <CODE>: <message>`; a missing or
      unknown host argument with `loadguard: pass-through (unknown host …)`. Never
      `"open"` (exit 1 is a visible hook error) and never `"closed"` (exit 2 blocks
      every Bash call and erases the prompt on UserPromptSubmit).
-   The starter's own failures (exit 1, and dash's exit 2 for a missing starter) are
-   kept silent by the `|| exit 0` of the hot hook lines (k23, `loadguard-harness`).
-2. **Cheap.** Runs before every Bash call of every session. No subprocess in the
-   normal path (read `/proc` directly — no `jq`, `ps`, `free`), target < 30 ms.
-   The hook is the bundle `dist/hook.js` on the pinned Bun, through the starter's
-   `run-ready` (k23; the C hook and the Python CLI went with k30). No Bun slot yet
-   → pass through.
-   A light command reads stdin and the learned list (k15: one `open`, none
-   there = one failed `open`) — nothing else. Under memory pressure never read
-   another process's `/proc/<pid>/cmdline`: it faults swapped pages in and can
-   outlast the timeout — which lets the heavy command run.
+   - The starter's own failures (exit 1, and dash's exit 2 for a missing
+     starter) are kept silent by the `|| exit 0` of the hot hook lines, and
+     without a Bun slot `run-ready` exits 0 (`loadguard-harness`).
+2. **Cheap.** Runs before every Bash call of every session: one `sh`, the
+   starter's `run-ready`, one Bun on `dist/hook.js`. The entry starts no
+   subprocess (read `/proc` directly — no `jq`, `ps`, `free`).
+   - Release limit: the PreToolUse line at a median ≤ 25 ms warm, one cold
+     first call ≤ 1 s, measured on the target host with `sh ts/latency.sh`
+     (its header says how; it holds every hook-line series against the warm
+     limit).
+   - Measured (k25, agent-lab: 8 cores, 399 processes, calm, N=30, medians):
+     light 24.0 ms, heavy with the slot scan 35.1 ms, the bundle alone on Bun
+     16.1 ms, `sh` plus starter 7.9 ms. reuben is not measured yet; the cost
+     is card k31. Every module the entry loads is paid on every call.
+   - A light command reads stdin and the learned list (k15: one `open`, none
+     there = one failed `open`) — nothing else. Under memory pressure never
+     read another process's `/proc/<pid>/cmdline`: it faults swapped pages in
+     and can outlast the timeout — which lets the heavy command run.
 3. **Light commands are never refused.** The model must always be able to look
    (`git status`, `ls`, `cat`, `karr show`, `loadguard status`).
 4. **Commands are never rewritten.** Exit code, stdout/stderr, working directory,
@@ -68,7 +77,7 @@ overflow).
 
 Stage 1 confines the **session**, not each command (decided 2026-09-26 after k3):
 the SessionStart hook moves the session process — the nearest ancestor whose
-comm or argv[0] is `claude` or `codex` (`find_session()`) — into a transient user
+comm or argv[0] is `claude` or `codex` (`findSession()`) — into a transient user
 scope with `MemoryHigh`/`MemoryMax`/`MemorySwapMax`/`CPUWeight` (D-Bus
 `StartTransientUnit`, `PIDs=`). Verified on reuben: memory controller delegated to
 `user@1000.service` (not `io`). Check delegation once per boot
@@ -92,8 +101,9 @@ In `ts/decide.ts`: heavy incoming command **and** (memory `full avg10` ≥
 `LOADGUARD_PSI_FULL` 10 **or** swap used ≥ `LOADGUARD_SWAP_USED` 90 **or** running
 heavy ≥ `LOADGUARD_HEAVY_SLOTS` `max(1, nproc/2)`) → deny. `LOADGUARD_THROTTLE=0`
 → pass-through. Thresholds come from the 54 snapshots (calm full ≤ 2.03 %, swap ≤
-68 %; thrash full ≥ 45.47 %, swap ≥ 92 %); retune only against them
-(`t/golden/Calibration.jsonl`).
+68 %; thrash full ≥ 45.47 %, swap ≥ 92 %); retune only against them. No test
+reads all 54 any more: the golden `Calibration` replays the three excerpts in
+`t/fixtures/incidents/`.
 
 - Incoming: match in command position (after `;` `&&` `|` newline, `VAR=x`,
   `nice`/`timeout`/`env` …), never a substring — quotes, comments and heredoc
@@ -109,18 +119,18 @@ heavy ≥ `LOADGUARD_HEAVY_SLOTS` `max(1, nproc/2)`) → deny. `LOADGUARD_THROTT
 
 ## Context line (k6)
 
-`situation()`: context event **and** `under_pressure()` — the first half of
-`no_room()`, same limits, same comparison, never a copy — **and** not
-`LOADGUARD_THROTTLE=0` → one line (`pressure_figures()`, as in the deny reason,
+`situation()`: context event **and** `underPressure()` — the first half of
+`noRoom()`, same limits, same comparison, never a copy — **and** not
+`LOADGUARD_THROTTLE=0` → one line (`pressureFigures()`, as in the deny reason,
 plus what is refused and what still runs); else not a byte. Full slots alone
 add no line, and the path never scans `/proc`. No test run suggested (see
-advice). No state across prompts. At most 216 characters
-(`test_line_stays_short`). Under Codex without "; see `loadguard status`"
-(k14).
+advice). No state across prompts. At most 216 characters ("at most 216
+characters" in `ts/test/decide.test.ts`). Under Codex without "; see
+`loadguard status`" (k14).
 
 ## Learned list (k15)
 
-Exact `tool_input.command` texts, heavy like a pattern (`K_LEARNED`, holds a
+Exact `tool_input.command` texts, heavy like a pattern (`Kind.LEARNED`, holds a
 slot). `${XDG_STATE_HOME:-~/.local/state}/loadguard/learned.jsonl`, JSON per
 line (`command`, `peak_rss`, `cwd`, `first_seen`, `last_seen`), ≤ 100
 entries. `LOADGUARD_LEARN=0` → no watcher, list ignored.
@@ -128,15 +138,17 @@ entries. `LOADGUARD_LEARN=0` → no watcher, list ignored.
 - Hook: patterns first, then the list. Read with `O_NONBLOCK` + `fstat`:
   regular file ≤ 1 MiB, ≤ 256 lines, else empty (fail-open, a FIFO must not
   block the light path). Never learn what the fixed list calls heavy.
-- Watcher `dist/watch.js PID` (PID = the number in the scope name), started
-  detached by `dist/confine.js` after `attached`/`already`; after
+- Watcher `dist/watch.js PID` (`ts/watcher.ts`; PID = the number in the scope
+  name), started detached by `dist/confine.js` (`startWatcher()`) on the same
+  Bun with the starter's isolation flags, after `attached`/`already`; after
   `attached` moved into the scope (`AttachProcessesToUnit`: confine leaves
   the hook chain outside). One per scope (`flock` on
-  `$XDG_RUNTIME_DIR/loadguard/<scope>.watch`), 2 s tick, reads
+  `$XDG_RUNTIME_DIR/loadguard/<scope>.watch`; `ts/lock.ts`: libc's `flock`
+  through `bun:ffi`, else `flock(1)`), 2 s tick, reads
   `cgroup.procs` + `stat` + `statm` only; `cmdline` once per call over the
   limit. Ends when PID is gone or its start time changed — never keeps the
   scope alive, never spins, prints nothing.
-- Call = topmost `<shell> -c|-lc` under the session process; `shell_command()`
+- Call = topmost `<shell> -c|-lc` under the session process; `shellCommand()`
   serves watcher and slot scan. The wrapper per harness: Claude Code
   `eval '<cmd>'` in the snapshot wrapper, Codex argv[2]
   (`t/fixtures/shells/codex.json`), zsh unrecorded (no zsh on reuben) — the
@@ -173,13 +185,22 @@ per root; `hook HOST ROOT`, the entry with a root; `scope-call`, `cli ROOT …`)
 running processes are JSON specs in `t/fixtures/procs/`, context
 event payloads (for `decide ROOT`) in `t/fixtures/events/`. Tests set
 `XDG_STATE_HOME` so the developer's learned list never leaks in. The entries
-have no root override; low `LOADGUARD_*` limits force the line on the
-live host without load.
+have no root override; `LOADGUARD_PSI_FULL=1 LOADGUARD_SWAP_USED=1` force the
+deny and the line on a live host without load, but only where at least 1 % of
+swap is used or memory `full avg10` reaches 1 (the limits' floor is 1).
 
-What the C hook and the Python CLI and confinement answered on every call of
-the old parity suites is frozen in `t/golden/` (format and named differences:
-its README) and replayed by `ts/test/golden.test.ts`. A deliberate change of
-behaviour edits the affected golden lines by hand and says so. Run
-`make test` (typecheck, `bun test` with a scratch check, `dist/` against a
-fresh build) on the pinned Bun; rebuild `dist/` with `make` after every change
-under `ts/`.
+`t/golden/` holds the expected answer to 2388 recorded calls (decision,
+slots, watcher, scope, CLI, hook entry), byte for byte: the answers of the
+implementation loadguard had before this one, a C hook and a Python CLI,
+which are gone and cannot be asked again. `ts/test/golden.test.ts` replays
+`dist/` against them; format and the named differences: `t/golden/README.md`.
+The files are never regenerated: a deliberate change of behaviour edits the
+affected lines by hand, and says so in its commit. The rest of the suite is
+`ts/test/*.test.ts` (bun:test).
+
+Run `make test` on the pinned Bun (`make test BUN=/path/to/bun`): typecheck,
+the whole suite in a `TMPDIR` that must be empty afterwards, `dist/` against a
+fresh build. `dist/` is committed: rebuild it with `make` after every change
+under `ts/`. Never let a Bun dev run write the real `~/.bun` or `~/.getty`:
+`HOME`, `BUN_INSTALL`, `BUN_INSTALL_CACHE_DIR`, `XDG_CACHE_HOME`, `GETTY_HOME`
+in temp directories, `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`.

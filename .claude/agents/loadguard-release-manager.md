@@ -20,8 +20,15 @@ Your lane:
    same commit. The version line is written with the version bump, never before.
 3. **Board.** After committing, move the card from `review` to `done` with a note
    naming the commit hash.
-4. **Release audit** (on request): `.codex-plugin/plugin.json` version (the Claude Code manifest carries none), `Changes`
-   current, tests green. Report ready, or the blockers.
+4. **Release audit** (on request): the version in `.codex-plugin/plugin.json` — the only
+   place it lives; the Claude Code manifest carries none, and "the manifests" in
+   `ts/test/wiring.test.ts` keeps every shared field equal — `Changes` current, and
+   `make test` green on the pinned Bun (`make test BUN=/path/to/bun`; `HOME`,
+   `BUN_INSTALL`, `BUN_INSTALL_CACHE_DIR`, `XDG_CACHE_HOME`, `GETTY_HOME` in temp
+   directories, `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`), which includes `dist/` equal to a
+   fresh build and the starters equal to their render. The latency limits of
+   `sh ts/latency.sh` (median ≤ 25 ms warm, cold ≤ 1 s) are measured on the target host
+   by whoever releases. Report ready, or the blockers.
 
 **Never** `git push`, tag, or publish to the marketplace — that is the maintainer's
 call every time.

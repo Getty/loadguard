@@ -7,14 +7,31 @@ user-invocable: false
 # loadguard — harness adapters
 
 loadguard runs under two harnesses. The decision is the same everywhere; the
-protocol is not. This skill holds the per-harness wire format: payload shapes,
-event names, sandbox and trust quirks, the shell wrappers.
+protocol is not. This skill holds the per-harness wire format: hook lines,
+payload shapes, event names, sandbox and trust quirks, the shell wrappers.
 
 - **Claude Code** — the reference. `hooks/hooks.json` is its file alone.
 - **Codex (k11)** — `.codex-plugin/plugin.json` = `.claude-plugin/plugin.json`
   plus `version` and `hooks`, which names `hooks/codex-hooks.json`.
 
 Details and file:line: `docs/design.md` (Codex, k11).
+
+## The host is the entry's argument
+
+`dist/hook.js claude-code|codex`, `dist/confine.js claude-code|codex`: the
+hook line names the host, `codecFor()` (`ts/host.ts`) picks the SDK codec
+(`@getty/agent-bun-runtime/claude-code`, `/codex`), and the codec reads the
+payload and writes the host's JSON, ending in a line feed. Never detect the
+host from the payload or the environment: Codex sets `CLAUDE_PLUGIN_ROOT`
+too ("the host is the argument, never the payload or the environment" in
+`ts/test/hook.test.ts`). A missing or unknown argument is a silent
+pass-through. `fromCodex()` in `ts/decide.ts` guesses the host from a
+payload; it serves only the driver's `decide ROOT` and the report modes
+(`explain`), never an entry.
+
+Both hosts took the entries live on agent-lab (k25: Claude Code 2.1.333,
+Codex 0.148.0, temp homes): deny and context line with the trailing LF,
+confinement, watcher. An installed plugin in a real home has not run yet.
 
 ## Wiring (k23)
 
@@ -45,13 +62,17 @@ every line and runs it. Linux only: `gettyBun.platforms` and the pin block's
   line has no tail: a failed install is one visible error per session start.
 - Codex: `${PLUGIN_ROOT}`, host `codex`, and `"commandWindows": "exit 0"`
   (nothing on Windows, valid in PowerShell and cmd). Claude Code has no
-  per-OS field; no `getty-bun.cmd` polyglot, which would cost a bash re-run
-  per hook under dash.
+  per-OS field and gets the same `sh` line everywhere; no `getty-bun.cmd`
+  polyglot, which would cost a bash re-run per hook under dash. On macOS the
+  starter exits 0 by its `# platforms linux` (one `getty-bun: ` line on
+  stderr). Under Git Bash it hands over to `getty-bun.ps1`, which does the
+  same (read in the starters, not run on Windows).
 - `bin/loadguard` is `exec sh …/getty-bun.sh run dist/cli.js "$@"`: a CLI
   started by hand may install, and says why when it cannot (exit 1).
-- Since k30 there is no C hook, no Python and no `winlaunch/`: what they
-  answered is frozen in `t/golden/` (its README), replayed by
-  `ts/test/golden.test.ts`.
+- The starters under `bootstrap/` are byte copies of the `getty-bun-install`
+  render and never edited by hand ("the starters" in the wiring test). The
+  entries take positional arguments only (`confine.js <host> --status` is
+  for debugging, never in a hook line).
 
 ## Claude Code
 
@@ -67,8 +88,9 @@ every line and runs it. Linux only: `gettyBun.platforms` and the pin block's
   checked against the **rewritten** command (k3, live): a rewrite breaks the
   user's allow rules. k7's opposite reading came from `echo`, which is auto-approved.
 - The deny reason is shown to the model. With the context line it is loadguard's
-  only voice: short, numbers, one concrete alternative. Print the JSON without a
-  trailing newline (the form k7 recorded working).
+  only voice: short, numbers, one concrete alternative. The handler returns
+  an SDK effect (`tool-permission` deny, `add-context`, `no-decision`); the
+  codec writes the JSON and its final line feed.
 - `UserPromptSubmit`/`SessionStart` (k6): same starter and entry, branching on
   `hook_event_name`. Output `{"hookSpecificOutput": {"hookEventName": "<event>",
   "additionalContext": "…"}}` — a system reminder next to the prompt / before
@@ -100,9 +122,9 @@ Verified against the codex-rs `rust-v0.153.4` sources (= `codex-cli 0.153.4`);
 details and file:line in `docs/design.md` → Codex (k11).
 
 - `.codex-plugin/plugin.json` = `.claude-plugin/plugin.json` + `version` +
-  `hooks`; a test pins every shared field. The version lives only in the Codex
-  manifest; the Claude Code manifest carries none (Claude Code takes it from
-  the commit).
+  `hooks`; "the manifests" in `ts/test/wiring.test.ts` pins every shared
+  field. The version lives only in the Codex manifest; the Claude Code
+  manifest carries none (Claude Code takes it from the commit).
 - Codex drops `args`, substitutes `${CLAUDE_PLUGIN_ROOT}`/`${CLAUDE_PLUGIN_DATA}`
   (and `PLUGIN_*`) in the command text and env, runs `<shell> -c <command>` with
   codex's own env, outside the sandbox: its file is shell form only. Top level
@@ -112,14 +134,17 @@ details and file:line in `docs/design.md` → Codex (k11).
   Same deny JSON, same context JSON, same decision. Codex wraps a deny as
   `Command blocked by PreToolUse hook: {reason}. Command: {cmd}`, so its
   reason drops the final period; its context line drops "; see `loadguard
-  status`" (k14, `codex_spelling()` in `CodexPayloads`). Claude Code's bytes
-  never change (`test_claude_code_bytes_unchanged`).
-- Harness (`from_codex()`, no file): `turn_id` string in the payload on
-  PreToolUse/UserPromptSubmit (Codex extension, `schema.rs:280-281,
-  569-570`); SessionStart has none (499-510), there `PLUGIN_ROOT` ==
-  `CLAUDE_PLUGIN_ROOT` in the env (`discovery.rs:262-270`). No signal →
-  Claude Code's form. Claude Code already has `turn_id` on MessageDisplay.
-- `codex exec|e|review` = `K_AGENT` like `claude -p`: heavy to start, no slot
+  status`" (k14; `objection()` and `situation()` take the host as a flag).
+  Claude Code's bytes never change ("the bytes, whatever environment the
+  other host would give" in `ts/test/hook.test.ts`, and the goldens
+  `HookEntry.jsonl`, `CodexPayloads.jsonl`).
+- Payload: `turn_id`, a string, on PreToolUse/UserPromptSubmit (Codex
+  extension, `schema.rs:280-281, 569-570`; the codec refuses any other
+  type); SessionStart has none (499-510). Codex sets `PLUGIN_ROOT` and
+  `CLAUDE_PLUGIN_ROOT` to the same path for every plugin hook
+  (`discovery.rs:262-270`). Claude Code already has `turn_id` on
+  MessageDisplay.
+- `codex exec|e|review` = `Kind.AGENT` like `claude -p`: heavy to start, no slot
   (`review` is exec in its own process, `cli/src/main.rs:1160-1174`). Commands
   run codex → `codex-linux-sandbox` → bwrap → helper (comm `codex`, argv[0]
   `codex-linux-sandbox`) → `bash -c` → …: helpers are light and hide nothing
@@ -132,4 +157,7 @@ details and file:line in `docs/design.md` → Codex (k11).
   (already-confined rule), never skipped.
 - Plugin `bin/` is not on Codex's shell PATH; in its sandbox `/proc` is the
   sandbox's PID namespace. Hooks run only after the user trusts them (per
-  handler; a changed hook file asks again; `codex exec` cannot grant it).
+  handler; a changed hook file asks again; `codex exec` cannot grant it and
+  skips untrusted hooks without a word). Hence the SHA-256 of
+  `hooks/codex-hooks.json` in the wiring test ("codex-hooks.json is
+  unchanged"): change the file only on purpose.

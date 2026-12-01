@@ -7,9 +7,11 @@ until they load. This file adds what is true only here, and wins where it differ
 
 ## What this repo is
 
-Claude Code plugin that measures and limits the load AI processes put on the host and
-reports it back to the AI so it can steer. Read first: `docs/design.md`. Python stdlib
-only; C with vendored cJSON only.
+Plugin for Claude Code and Codex that measures and limits the load AI processes put on
+the host and reports it back to the AI so it can steer. Read first: `docs/design.md`.
+TypeScript only, on the pinned Bun (`gettyBun.bunVersion`) through the getty-bun starter;
+the SDK `@getty/agent-bun-runtime` pinned exactly; `dist/` committed with everything
+bundled in; no runtime dependencies, nothing installed or built on a user's machine.
 
 ## Agent team
 
@@ -40,6 +42,24 @@ Installing a half-built PreToolUse hook on Bash can wedge every session on the h
   power-cycled repeatedly under memory thrash (evidence: `~/load-incidents/`). Never
   produce real memory or CPU pressure to test loadguard — use fixtures from the incident
   snapshots.
-- **A PreToolUse hook on Bash runs before every shell call of every session.** A bug that
-  exits non-zero or hangs blocks all agents on the host. Fail open, set a hook timeout,
-  and test the hook binary against recorded payloads before wiring it.
+- **A PreToolUse hook on Bash runs before every shell call of every session.** One that
+  exits non-zero or hangs hits all agents on the host. Fail open and silent, three layers:
+  the entry runs the SDK's `main()` with `onFailure: "silent"` (never `"open"` = exit 1, a
+  visible error per call; never `"closed"` = exit 2, a block), the hot hook lines use
+  `run-ready` (no Bun slot → exit 0, nothing installed) and end in `|| exit 0` (a starter
+  failure or a missing starter passes), and their timeout is 5 s (a timed-out hook
+  passes). Test a changed hook against the recorded payloads before wiring it.
+- **Timeouts: 5 s hot, 600 s only on the async SessionStart** (`run dist/confine.js`),
+  the one hook that installs Bun: above the starter's lock wait (300 s) plus a download.
+  A hot hook must never wait for a download, an installing one must not be killed in it.
+- **`bootstrap/getty-bun.*` are never edited by hand.** Re-render with skilletor
+  (`skilletor sync --scope project`, under a temp `HOME`; skill `getty-bun-install`), then
+  copy from `.claude/skills/getty-bun-install/bootstrap/`; a test compares byte for byte.
+- **`dist/` is committed and must equal a fresh build.** After every change under `ts/`
+  or to `package.json`: `make`; `make test` fails on any difference.
+- **Codex asks every user for hook trust again whenever `hooks/codex-hooks.json`
+  changes.** Its SHA-256 is pinned in `ts/test/wiring.test.ts`; change the file only on
+  purpose, and say so.
+- **A Bun dev run never writes the real `~/.bun`, `~/.getty`, `~/.claude` or `~/.codex`.**
+  Point `HOME`, `BUN_INSTALL`, `BUN_INSTALL_CACHE_DIR`, `XDG_CACHE_HOME` and `GETTY_HOME`
+  at temp directories and set `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`.
