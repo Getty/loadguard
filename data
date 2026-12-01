@@ -1,0 +1,28 @@
+---
+claimed_at: 2026-12-01T08:38:16Z
+claimed_by: loadguard
+class: standard
+completed: 2026-12-01T08:38:16Z
+created: 2026-11-27T14:08:02Z
+depends_on:
+- 23
+id: 24
+priority: high
+started: 2026-12-01T08:38:16Z
+status: done
+tags:
+- getty-bun
+- k11
+title: B8 CI on Bun with starter drift check
+updated: 2026-12-01T08:38:16Z
+---
+
+ci.yml: setup-bun 1.4.5, bun install --frozen-lockfile, typecheck, bun test, rebuild + cmp, starter render + cmp, gettyBun against the schema; drop the winlaunch leg and .cicd/. Touches .github/: own commits at the end of the branch, stay local, the hub pushes them.
+
+2026-12-01 06:18 Brief 2026-12-01: no hub; .github/ commits stay local at the end of the branch, the release AI pushes them.
+
+2026-12-01 08:27 Worker started: reading the provider's CI prescription (getty-bun-install, contract.md), then workflow + ts/ check scripts; .github/ kept as a separate change set.
+
+2026-12-01 08:36 Done, uncommitted, two change sets. A (no .github/ path): .cicd/ removed; ts/check-starters.sh + ts/requirement.ts + make check-starters (starters cmp against the skilletor render, gettyBun against the provider's requirement.schema.json read from the rendered getty-bun-integration, fails without a render); ts/test/requirement.test.ts; package.json script, so dist/cli.js and dist/driver.js rebuilt (package.json is bundled); CLAUDE.md, README, design. B: .github/workflows/ci.yml alone - Bun from gettyBun.bunVersion, frozen install, skilletor at commit 3641b4b render, make test with a guard that every test file ran and skips listed, make check-starters, install test with a real download, latency as information. Verified: make test on Bun 1.4.5 exit 0 (429 pass, 3 skip, 0 fail, 13 files), every run step executed in a clean copy of the tree under a temp HOME, starters equal the fresh render at v0.2.0, dist/ identical when built at another path. Not verified: the two actions, node and jq on the runner, the suite on ubuntu-latest. Also found: any package.json script edit changes dist/cli.js and dist/driver.js, because the whole package.json is bundled.
+
+2026-12-01 08:38 Committed: 745567a (check-starters, requirement validator, dist rebuild, .cicd removed; pushable) and 89abf48 (.github/workflows/ci.yml alone; LOCAL ONLY, deploy key cannot push workflows, maintainer pushes).
