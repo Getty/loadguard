@@ -1,0 +1,28 @@
+---
+claimed_at: 2026-12-01T08:25:42Z
+claimed_by: loadguard
+class: standard
+completed: 2026-12-01T08:25:39Z
+created: 2026-11-27T14:08:09Z
+depends_on:
+- 23
+id: 26
+priority: high
+started: 2026-12-01T08:25:39Z
+status: done
+tags:
+- getty-bun
+- k11
+title: B10 Rewrite the repo's truths for Bun
+updated: 2026-12-01T08:25:42Z
+---
+
+CLAUDE.md layout; loadguard-rules.md (stack line, new hazards: starter copy never by hand, SDK exit 1, timeouts); loadguard-core and loadguard-harness skills; loadguard-worker.md verification command; docs/design.md Language and build. README prose by the main session.
+
+2026-12-01 08:12 Started: text-only pass over CLAUDE.md, loadguard-rules.md, both loadguard skills, both agent files, docs/design.md; README/Changes/CI/code untouched.
+
+2026-12-01 08:18 Also found (outside this card, text cannot fix it): since k30 no test checks the thresholds against all 54 incident snapshots. The golden Calibration holds 6 calls on the 3 committed excerpts in t/fixtures/incidents/; the old Python test that rebuilt every snapshot of the incident directory was skipped on the recording host and went with the suite. Docs now say 3, not 54. Also: ts/decide.ts fromCodex() (host guessed from payload/env) still serves the driver's decide ROOT and reportExplain(), so 'loadguard explain' always shows Claude Code's spelling of the reason; documented as is.
+
+2026-12-01 08:23 Done (text only, nothing committed): CLAUDE.md intro, Layout and closing paragraph; loadguard-rules.md stack line and hazards (fail-open layers, timeouts, starter copies, dist/, Codex trust hash, temp-HOME dev runs); loadguard-core and loadguard-harness full pass (host as entry argument, codec LF, TS names, k25 numbers and the 25 ms / 1 s limit, goldens, wiring-test pins); worker and release-manager verification; docs/design.md: reader's note, every Implemented header and stale bullet moved to today's files, C-hook costs marked as history, Language and build rewritten (L1-L6, costs, goldens, history); t/fixtures/README.md three stale references. README, Changes, CI, ts/, dist/, hooks/, bootstrap/ untouched. Verified: make test on the pinned Bun in temp dirs exit 0 (424 pass, 1 skip = the mirror install test, 0 fail; no scratch; dist/ matches a fresh build); git diff --check clean; every path, test name and number written was checked against the tree. Open, not fixable in text: no test covers all 54 incident snapshots since k30 (note above); design.md is English, the brief called it German - kept English; .cicd still holds the winlaunch script (k24).
+
+Committed as 165eb28 on getty-bun (not pushed).
