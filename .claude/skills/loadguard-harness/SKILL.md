@@ -10,13 +10,48 @@ loadguard runs under two harnesses. The decision is the same everywhere; the
 protocol is not. This skill holds the per-harness wire format: payload shapes,
 event names, sandbox and trust quirks, the shell wrappers.
 
-- **Claude Code** — the reference. `hooks/hooks.json` registers the events,
-  `hooks/loadguard` is the sh starter that `exec`s the C binary (without the
-  binary it exits 0).
+- **Claude Code** — the reference. `hooks/hooks.json` is its file alone.
 - **Codex (k11)** — `.codex-plugin/plugin.json` = `.claude-plugin/plugin.json`
-  plus `hooks`; the same `hooks/hooks.json` does the work.
+  plus `version` and `hooks`, which names `hooks/codex-hooks.json`.
 
 Details and file:line: `docs/design.md` (Codex, k11).
+
+## Wiring (k23)
+
+Both hook files run the bundles in `dist/` on the pinned Bun through
+`bootstrap/getty-bun.sh` (skills `getty-bun-install`, `getty-bun-integration`),
+shell form, the host as the entry's argument; `ts/test/wiring.test.ts` pins
+every line and runs it. Linux only: `gettyBun.platforms` and the pin block's
+`# platforms linux`; elsewhere the starter exits 0.
+
+| Hook | Line | Timeout |
+|---|---|---|
+| PreToolUse on Bash, UserPromptSubmit, SessionStart status line | `sh "<root>/bootstrap/getty-bun.sh" run-ready dist/hook.js <host> \|\| exit 0` | 5 s |
+| SessionStart confine, `async` | `sh "<root>/bootstrap/getty-bun.sh" run dist/confine.js <host>` | 600 s |
+
+- **5 s and `run-ready` on the hot hooks.** They run before every Bash call
+  and prompt and must never wait for a download: without a slot `run-ready`
+  exits 0 and installs nothing, so until the first install is done loadguard
+  lets everything through. 5 s only bounds a hang (a timed-out hook passes).
+- **600 s and `run` on the async SessionStart.** The one hook that installs
+  Bun: above the lock wait (300 s) plus one download, as the contract asks of
+  every installing hook (L2). Async, so no session waits for it.
+- **`|| exit 0` on the hot hooks.** The starter exits 1 for its own failures
+  (a slot that does not match the pin, a bad `GETTY_HOME`, an unsupported
+  machine) and dash exits 2 when the starter file is gone — on PreToolUse a
+  block of every Bash call in a session that outlives its plugin directory.
+  The tail makes all of that a silent pass-through; the `getty-bun: ` line
+  still goes to stderr, and `loadguard doctor` shows the slot. The confine
+  line has no tail: a failed install is one visible error per session start.
+- Codex: `${PLUGIN_ROOT}`, host `codex`, and `"commandWindows": "exit 0"`
+  (nothing on Windows, valid in PowerShell and cmd). Claude Code has no
+  per-OS field; no `getty-bun.cmd` polyglot, which would cost a bash re-run
+  per hook under dash.
+- `bin/loadguard` is `exec sh …/getty-bun.sh run dist/cli.js "$@"`: a CLI
+  started by hand may install, and says why when it cannot (exit 1).
+- Until k30 the C hook, `hooks/loadguard*`, `lib/` (with the Python CLI as
+  `lib/loadguard-cli`) and `winlaunch/` stay as the parity oracle, wired to
+  nothing.
 
 ## Claude Code
 
@@ -70,9 +105,9 @@ details and file:line in `docs/design.md` → Codex (k11).
   the commit).
 - Codex drops `args`, substitutes `${CLAUDE_PLUGIN_ROOT}`/`${CLAUDE_PLUGIN_DATA}`
   (and `PLUGIN_*`) in the command text and env, runs `<shell> -c <command>` with
-  codex's own env, outside the sandbox. Every hook entry must work from
-  `$CLAUDE_PLUGIN_DATA` alone (`CodexRuns`). Top level of hooks.json: only
-  `description`/`hooks`. Output structs deny unknown fields.
+  codex's own env, outside the sandbox: its file is shell form only. Top level
+  of the hook file: only `description`/`hooks`. Output structs deny unknown
+  fields.
 - Shell tool → PreToolUse `tool_name: "Bash"`, `tool_input: {"command"}` only.
   Same deny JSON, same context JSON, same decision. Codex wraps a deny as
   `Command blocked by PreToolUse hook: {reason}. Command: {cmd}`, so its
@@ -97,4 +132,4 @@ details and file:line in `docs/design.md` → Codex (k11).
   (already-confined rule), never skipped.
 - Plugin `bin/` is not on Codex's shell PATH; in its sandbox `/proc` is the
   sandbox's PID namespace. Hooks run only after the user trusts them (per
-  handler; a changed hooks.json asks again; `codex exec` cannot grant it).
+  handler; a changed hook file asks again; `codex exec` cannot grant it).

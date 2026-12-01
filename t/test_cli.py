@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 sys.path.insert(0, HERE)
-CLI = os.path.join(ROOT, "bin", "loadguard")
+CLI = os.path.join(ROOT, "lib", "loadguard-cli")
 
 from loadguard import build, cli  # noqa: E402
 from test_throttle import (CALM, HOME, NO_STATE, SLICE_CGROUP,  # noqa: E402

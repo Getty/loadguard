@@ -27,7 +27,8 @@
     ]
   },
   "vars": {
-    "bun_version": "1.4.5"
+    "bun_version": "1.4.5",
+    "bun_platforms": ["linux"]
   },
   "targets": [
     "claude"

@@ -1174,44 +1174,77 @@ class Launcher(tc.Base):
 
 
 class ConfineEntry(unittest.TestCase):
-    """dist/confine.js, as test_confine.Entry checks hooks/loadguard-confine:
-    exit 0, empty stdout, whatever it gets. XDG_RUNTIME_DIR is stripped (the
-    real session above the runner must not be moved) and LOADGUARD_LEARN=0
-    (no real watcher is started for it)."""
+    """dist/confine.js HOST, as test_confine.Entry checks
+    hooks/loadguard-confine: exit 0, empty stdout, whatever it gets.
+    XDG_RUNTIME_DIR is stripped (the real session above the runner must not
+    be moved) and LOADGUARD_LEARN=0 (no real watcher is started for it).
 
-    def run_entry(self, stdin, args=()):
+    One difference from the Python hook (k23): the entry reads its payload
+    through the SDK's main(), so a payload the SDK refuses is named in one
+    line on stderr, where the Python hook says nothing. The session is
+    confined all the same, without its id in the scope's name."""
+
+    HOSTS = ("claude-code", "codex")
+    START = (b'{"session_id": "abc", "hook_event_name": "SessionStart",'
+             b' "source": "startup"}')
+    REFUSED = re.compile(rb"agent-bun-runtime: HOOK_INPUT_INVALID: [^\n]+\n")
+
+    def run_entry(self, stdin, args):
         env = {"PATH": "/usr/bin:/bin", "LOADGUARD_LEARN": "0"}
         return run_ts(list(args), stdin, env, timeout=10, driver=CONFINE_JS)
 
-    def test_silent_on_any_payload(self):
-        for stdin in (b"", b"{", b"[]", b"null", b"\xff\xfe",
-                      b'{"session_id": 7}', b'{"session_id": "\\ud800"}',
-                      b'\xef\xbb\xbf{"session_id": "abc"}',
-                      b'{"session_id": "abc", "hook_event_name": "SessionStart",'
-                      b' "source": "startup"}'):
-            with self.subTest(stdin=stdin):
-                proc = self.run_entry(stdin)
-                self.assertEqual((proc.returncode, proc.stdout, proc.stderr),
-                                 (0, b"", b""))
+    def test_silent_on_a_session_start(self):
+        for host in self.HOSTS:
+            for stdin in (self.START, b"\xef\xbb\xbf" + self.START):
+                with self.subTest(host=host, stdin=stdin):
+                    proc = self.run_entry(stdin, [host])
+                    self.assertEqual(
+                        (proc.returncode, proc.stdout, proc.stderr),
+                        (0, b"", b""))
+
+    def test_a_refused_payload_is_one_line_on_stderr(self):
+        for host in self.HOSTS:
+            for stdin in (b"", b"{", b"[]", b"null", b"\xff\xfe",
+                          b'{"session_id": "abc"}',
+                          b'{"session_id": 7, "hook_event_name": "SessionStart"}'):
+                with self.subTest(host=host, stdin=stdin):
+                    proc = self.run_entry(stdin, [host])
+                    self.assertEqual((proc.returncode, proc.stdout), (0, b""))
+                    self.assertTrue(self.REFUSED.fullmatch(proc.stderr),
+                                    proc.stderr)
+
+    def test_unknown_host(self):
+        for args in ([], ["gemini"], ["--status"]):
+            with self.subTest(args=args):
+                proc = self.run_entry(self.START, args)
+                self.assertEqual((proc.returncode, proc.stdout), (0, b""))
+                self.assertRegex(
+                    proc.stderr,
+                    rb"^loadguard: pass-through \(unknown host [^\n]+\)\n$")
 
     def test_status_flag(self):
-        proc = self.run_entry(b'{"session_id": "abc"}', ["--status"])
-        self.assertEqual((proc.returncode, proc.stderr), (0, b""))
-        # As test_confine.Entry: every answer here returns before busctl.
-        self.assertIn(proc.stdout, (b"no-session\n", b"no-bus\n",
-                                    b"already\n", b"no-linger\n",
-                                    b"no-cgroup-v2\n"))
+        for host in self.HOSTS:
+            proc = self.run_entry(self.START, [host, "--status"])
+            self.assertEqual((proc.returncode, proc.stderr), (0, b""))
+            # As test_confine.Entry: every answer here returns before busctl.
+            self.assertIn(proc.stdout, (b"no-session\n", b"no-bus\n",
+                                        b"already\n", b"no-linger\n",
+                                        b"no-cgroup-v2\n"))
 
     def test_same_status_as_the_python_hook(self):
-        for stdin in (b'{"session_id": "abc"}', b"garbage"):
-            with self.subTest(stdin=stdin):
+        # Also for a payload the SDK refuses and for an unknown host: the
+        # session is confined whatever the entry could read.
+        for stdin, host in ((self.START, "claude-code"), (self.START, "codex"),
+                            (b"garbage", "codex"), (self.START, "gemini")):
+            with self.subTest(stdin=stdin, host=host):
                 py = subprocess.run(
                     [tc.ENTRY, "--status"], input=stdin, capture_output=True,
                     timeout=10, env={"PATH": "/usr/bin:/bin",
                                      "LOADGUARD_LEARN": "0"})
-                ts = self.run_entry(stdin, ["--status"])
-                self.assertEqual((ts.returncode, ts.stdout, ts.stderr),
-                                 (py.returncode, py.stdout, py.stderr))
+                ts = self.run_entry(stdin, [host, "--status"])
+                self.assertEqual((ts.returncode, ts.stdout),
+                                 (py.returncode, py.stdout))
+                self.assertEqual(py.stderr, b"")
 
 
 class ProductionWatch(unittest.TestCase):

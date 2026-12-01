@@ -2252,8 +2252,17 @@ function encodeToolInput(effect, invocation) {
   return { permissionDecision: "allow", updatedInput: input };
 }
 
-// ts/handler.ts
+// ts/host.ts
 var CODECS = { "claude-code": claudeCode, codex };
+function codecFor(host) {
+  return host !== undefined && Object.hasOwn(CODECS, host) ? CODECS[host] : undefined;
+}
+function unknownHost(host) {
+  return `loadguard: pass-through (unknown host ${JSON.stringify(host ?? null)})
+`;
+}
+
+// ts/handler.ts
 var PLACEMENTS2 = { UserPromptSubmit: "prompt-input", SessionStart: "session-start-input" };
 var NOTHING = { kind: "no-decision" };
 var LONE_SURROGATE2 = /\p{Cs}/u;
@@ -2283,10 +2292,9 @@ function handlerFor(root) {
   };
 }
 async function runHook(host, root, io = {}) {
-  const codec = host !== undefined && Object.hasOwn(CODECS, host) ? CODECS[host] : undefined;
+  const codec = codecFor(host);
   if (codec === undefined) {
-    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(`loadguard: pass-through (unknown host ${JSON.stringify(host ?? null)})
-`);
+    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(unknownHost(host));
     return 0;
   }
   return main({ ...io, codec, handler: handlerFor(root), onFailure: "silent", maxInputBytes: MAX_PAYLOAD });
@@ -3083,7 +3091,8 @@ var package_default = {
   type: "module",
   gettyBun: {
     contractVersion: 1,
-    bunVersion: "1.4.5"
+    bunVersion: "1.4.5",
+    platforms: ["linux"]
   },
   scripts: {
     build: "bun build --target=bun --outdir=dist ts/hook.ts ts/driver.ts ts/confine.ts ts/watch.ts ts/cli.ts",

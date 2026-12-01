@@ -1,0 +1,48 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/bootstrap/getty-bun.sh\" run dist/confine.js codex",
+            "commandWindows": "exit 0",
+            "async": true,
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/bootstrap/getty-bun.sh\" run-ready dist/hook.js codex || exit 0",
+            "commandWindows": "exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/bootstrap/getty-bun.sh\" run-ready dist/hook.js codex || exit 0",
+            "commandWindows": "exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${PLUGIN_ROOT}/bootstrap/getty-bun.sh\" run-ready dist/hook.js codex || exit 0",
+            "commandWindows": "exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

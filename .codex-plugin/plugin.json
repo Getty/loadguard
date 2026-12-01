@@ -8,5 +8,5 @@
   },
   "homepage": "https://github.com/Getty/loadguard",
   "license": "Artistic-2.0",
-  "hooks": "./hooks/hooks.json"
+  "hooks": "./hooks/codex-hooks.json"
 }

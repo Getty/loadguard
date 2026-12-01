@@ -1,6 +1,8 @@
-# Local build of the C hook into build/bin/. Installed, the plugin builds
-# itself on SessionStart into ${CLAUDE_PLUGIN_DATA}/bin (hooks/loadguard-build);
-# flags and staleness live in lib/loadguard/build.py, not here.
+# Local build of the C hook into build/bin/: the parity oracle of the Python
+# suite until k30. The installed plugin no longer builds or runs it (k23: the
+# hooks run dist/ through bootstrap/getty-bun.sh); flags and staleness live in
+# lib/loadguard/build.py, not here. The parity tests need the pinned Bun:
+# $LOADGUARD_BUN or `bun` on PATH, else they skip.
 
 all:
 	python3 hooks/loadguard-build --foreground build

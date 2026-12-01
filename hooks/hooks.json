@@ -5,22 +5,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/loadguard-confine",
-            "args": [],
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bootstrap/getty-bun.sh\" run dist/confine.js claude-code",
             "async": true,
-            "timeout": 10
+            "timeout": 600
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/loadguard-build",
-            "args": ["${CLAUDE_PLUGIN_DATA}"],
-            "async": true,
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/loadguard",
-            "args": ["${CLAUDE_PLUGIN_DATA}"],
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bootstrap/getty-bun.sh\" run-ready dist/hook.js claude-code || exit 0",
             "timeout": 5
           }
         ]
@@ -31,8 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/loadguard",
-            "args": ["${CLAUDE_PLUGIN_DATA}"],
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bootstrap/getty-bun.sh\" run-ready dist/hook.js claude-code || exit 0",
             "timeout": 5
           }
         ]
@@ -44,8 +34,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/loadguard",
-            "args": ["${CLAUDE_PLUGIN_DATA}"],
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bootstrap/getty-bun.sh\" run-ready dist/hook.js claude-code || exit 0",
             "timeout": 5
           }
         ]
