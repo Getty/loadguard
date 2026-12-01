@@ -30,11 +30,15 @@
 //                  bin/loadguard ARG... with /proc, /sys and /var below
 //                  ROOT, the session searched from START, ME as this
 //                  process: its stdout, stderr and exit code
+// and for the hook entry on the SDK (ts/handler.ts, k20):
+//   hook HOST ROOT the host's payload: what `dist/hook.js HOST` prints and
+//                  exits with, with /proc and /sys below ROOT
 // Exit 1 if a Bash payload is needed and missing, 64 on usage.
 import { type Bytes, fixed, toBuffer, utf8Bytes } from "./bytes.js";
 import { Harness, heavyCommand, MAX_WORDS, shellCommand } from "./classify.js";
 import { children, get, str } from "./cjson.js";
 import { hook } from "./decide.js";
+import { runHook } from "./handler.js";
 import { readPressure, zramFill } from "./measure.js";
 import { bashCommand, parsePayload, readAll } from "./payload.js";
 import { main as cli } from "./commands.js";
@@ -81,6 +85,8 @@ if (args.length === 1 && mode === "--report") {
   out = reportStatus("");
 } else if (args.length === 1 && mode === "scope-call") {
   out = utf8Bytes(scopeCall(await Bun.stdin.text()));
+} else if (args.length === 3 && mode === "hook") {
+  rc = await runHook(args[1], utf8Bytes(args[2] as string));
 } else if (args.length >= 4 && mode === "cli") {
   const r = await cli(args.slice(4), async () => new Uint8Array(await Bun.stdin.arrayBuffer()),
     { root: args[1] as string, start: Number(args[2]), me: Number(args[3]) });

@@ -1531,6 +1531,767 @@ function hook(root, payload) {
   ]);
 }
 
+// node_modules/@getty/agent-bun-runtime/dist/context.js
+function createInvocation(parts) {
+  const location = { processCwd: parts.processCwd };
+  if (parts.hostWorkingDirectory !== undefined)
+    location.hostWorkingDirectory = parts.hostWorkingDirectory;
+  const identity = {};
+  if (parts.hostSessionId !== undefined)
+    identity.hostSessionId = parts.hostSessionId;
+  if (parts.hostTurnId !== undefined)
+    identity.hostTurnId = parts.hostTurnId;
+  const invocation = {
+    envelopeVersion: 1,
+    host: Object.freeze({ kind: parts.host.kind, surface: parts.host.surface }),
+    event: Object.freeze({ nativeName: parts.nativeEvent }),
+    location: Object.freeze(location),
+    identity: Object.freeze(identity),
+    native: Object.freeze({ input: deepFreeze(parts.nativeInput) })
+  };
+  if (parts.tool !== undefined) {
+    invocation.tool = Object.freeze({ name: parts.tool.name, input: deepFreeze(parts.tool.input) });
+  }
+  return Object.freeze(invocation);
+}
+function deepFreeze(value) {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value))
+      deepFreeze(child);
+  }
+  return value;
+}
+
+// node_modules/@getty/agent-bun-runtime/dist/codec.js
+var create;
+var implementationOf;
+
+class HookCodec {
+  host;
+  #implementation;
+  constructor(host, implementation) {
+    this.host = host;
+    this.#implementation = implementation;
+    Object.freeze(this);
+  }
+  static {
+    create = (host, implementation) => new HookCodec(host, implementation);
+    implementationOf = (codec) => (#implementation in codec) ? codec.#implementation : undefined;
+  }
+}
+function defineCodec(host, implementation) {
+  return create(host, Object.freeze({ decode: implementation.decode, encode: implementation.encode }));
+}
+function codecImplementation(codec) {
+  const implementation = typeof codec === "object" && codec !== null ? implementationOf(codec) : undefined;
+  if (implementation === undefined) {
+    throw new TypeError("the codec is not one of this package's codecs");
+  }
+  return implementation;
+}
+function decodeGenericEvent(host, event, input, { processCwd }) {
+  return createInvocation({
+    host,
+    nativeEvent: event,
+    processCwd,
+    hostWorkingDirectory: typeof input.cwd === "string" ? input.cwd : undefined,
+    hostSessionId: typeof input.session_id === "string" ? input.session_id : undefined,
+    nativeInput: input
+  });
+}
+
+// node_modules/@getty/agent-bun-runtime/dist/errors.js
+class AgentRuntimeError extends Error {
+  name = "AgentRuntimeError";
+  code;
+  stage;
+  constructor(code, stage, message, options) {
+    super(message, options);
+    this.code = code;
+    this.stage = stage;
+  }
+}
+
+// node_modules/@getty/agent-bun-runtime/dist/effects.js
+var PLACEMENTS = [
+  "session-start-input",
+  "subagent-input",
+  "prompt-input",
+  "tool-result"
+];
+var DECISIONS = ["allow", "deny", "ask"];
+var FIELDS = {
+  "no-decision": ["kind"],
+  "add-context": ["kind", "text", "audience", "placement"],
+  "tool-permission": ["kind", "decision", "reason"],
+  "tool-input": ["kind", "input"],
+  "notify-user": ["kind", "text"]
+};
+function invalid(message) {
+  return new AgentRuntimeError("HOOK_EFFECT_INVALID", "effect", message);
+}
+function unsupported(message) {
+  return new AgentRuntimeError("HOOK_EFFECT_UNSUPPORTED", "effect", message);
+}
+function validateEffect(value) {
+  if (value === undefined)
+    throw invalid("the handler returned no effect");
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw invalid("the effect is not an object");
+  }
+  const effect = value;
+  const kind = effect.kind;
+  if (typeof kind !== "string")
+    throw invalid("the effect has no string kind");
+  if (!Object.hasOwn(FIELDS, kind))
+    throw unsupported(`effect kind ${JSON.stringify(kind)} is not supported`);
+  const allowed = FIELDS[kind];
+  for (const key of Object.keys(effect)) {
+    if (!allowed.includes(key))
+      throw invalid(`effect ${kind} has an unknown field ${JSON.stringify(key)}`);
+  }
+  if (kind === "add-context") {
+    if (typeof effect.text !== "string" || effect.text === "") {
+      throw invalid("add-context needs a non-empty string text");
+    }
+    if (typeof effect.audience !== "string")
+      throw invalid("add-context needs an audience");
+    if (effect.audience !== "model") {
+      throw unsupported(`add-context audience ${JSON.stringify(effect.audience)} is not supported`);
+    }
+    if (typeof effect.placement !== "string")
+      throw invalid("add-context needs a placement");
+    if (!PLACEMENTS.includes(effect.placement)) {
+      throw unsupported(`add-context placement ${JSON.stringify(effect.placement)} is not supported`);
+    }
+  }
+  if (kind === "notify-user" && (typeof effect.text !== "string" || effect.text === "")) {
+    throw invalid("notify-user needs a non-empty string text");
+  }
+  if (kind === "tool-permission") {
+    if (typeof effect.decision !== "string")
+      throw invalid("tool-permission needs a decision");
+    if (!DECISIONS.includes(effect.decision)) {
+      throw unsupported(`tool-permission decision ${JSON.stringify(effect.decision)} is not supported`);
+    }
+    if (effect.reason === undefined) {
+      if (effect.decision === "deny")
+        throw invalid("tool-permission deny needs a non-empty string reason");
+    } else if (typeof effect.reason !== "string" || effect.reason === "") {
+      throw invalid("tool-permission reason must be a non-empty string");
+    }
+  }
+  if (kind === "tool-input" && !(isPlainObject(effect.input) && isJson(effect.input, new Set))) {
+    throw invalid("tool-input needs an input that is a plain JSON object");
+  }
+  return effect;
+}
+function validateEffects(value) {
+  if (!Array.isArray(value))
+    return Object.freeze([validateEffect(value)]);
+  if (value.length === 0)
+    throw invalid("the handler returned an empty list of effects");
+  const effects = Array.from(value, (element) => validateEffect(element));
+  const kinds = new Set;
+  for (const { kind } of effects) {
+    if (kinds.has(kind))
+      throw invalid(`the list of effects has more than one ${kind}`);
+    kinds.add(kind);
+  }
+  if (effects.length > 1 && kinds.has("no-decision")) {
+    throw invalid("no-decision cannot be combined with other effects");
+  }
+  return Object.freeze(effects);
+}
+function isPlainObject(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+function isJson(value, open) {
+  if (value === null || typeof value === "string" || typeof value === "boolean")
+    return true;
+  if (typeof value === "number")
+    return Number.isFinite(value);
+  if (!(Array.isArray(value) || isPlainObject(value)) || open.has(value))
+    return false;
+  open.add(value);
+  const ok = Object.values(value).every((child) => isJson(child, open));
+  open.delete(value);
+  return ok;
+}
+
+// node_modules/@getty/agent-bun-runtime/dist/input.js
+var DEFAULT_MAX_INPUT_BYTES = 1024 * 1024;
+var OPEN_BRACE = 123;
+var CLOSE_BRACE = 125;
+var OPEN_BRACKET = 91;
+var CLOSE_BRACKET = 93;
+var QUOTE = 34;
+var BACKSLASH = 92;
+var BOM = [239, 187, 191];
+function isWhitespace(byte) {
+  return byte === 32 || byte === 9 || byte === 10 || byte === 13;
+}
+function inputError(message, cause) {
+  return new AgentRuntimeError("HOOK_INPUT_INVALID", "input", message, cause === undefined ? undefined : { cause });
+}
+async function readJsonObject(stream, options = {}) {
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_INPUT_BYTES;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+    throw new RangeError(`maxBytes must be a positive integer, got ${maxBytes}`);
+  }
+  const reader = stream.getReader();
+  try {
+    return parse2(await scan(reader, maxBytes));
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+async function scan(reader, maxBytes) {
+  const parts = [];
+  let consumed = 0;
+  let bomBytes = 0;
+  let started = false;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (;; ) {
+    let result;
+    try {
+      result = await reader.read();
+    } catch (cause) {
+      throw inputError(`stdin could not be read: ${describe2(cause)}`, cause);
+    }
+    if (result.done || result.value === undefined) {
+      throw inputError(started ? "stdin ended inside the JSON object (incomplete input)" : bomBytes > 0 && bomBytes < BOM.length ? "stdin is not a JSON object" : "stdin is empty: expected one JSON object");
+    }
+    const chunk = result.value;
+    let from = 0;
+    for (let i = 0;i < chunk.length; i++) {
+      if (consumed + i >= maxBytes) {
+        throw inputError(`stdin holds more than ${maxBytes} bytes before the end of the JSON object`);
+      }
+      const byte = chunk[i];
+      if (!started) {
+        const offset = consumed + i;
+        if (offset === bomBytes && offset < BOM.length && byte === BOM[offset]) {
+          bomBytes++;
+          continue;
+        }
+        if (bomBytes > 0 && bomBytes < BOM.length)
+          throw inputError("stdin is not a JSON object");
+        if (isWhitespace(byte))
+          continue;
+        if (byte !== OPEN_BRACE)
+          throw inputError("stdin is not a JSON object");
+        started = true;
+        depth = 1;
+        from = i;
+        continue;
+      }
+      if (inString) {
+        if (escaped)
+          escaped = false;
+        else if (byte === BACKSLASH)
+          escaped = true;
+        else if (byte === QUOTE)
+          inString = false;
+      } else if (byte === QUOTE) {
+        inString = true;
+      } else if (byte === OPEN_BRACE || byte === OPEN_BRACKET) {
+        depth++;
+      } else if (byte === CLOSE_BRACE || byte === CLOSE_BRACKET) {
+        depth--;
+        if (depth === 0) {
+          parts.push(chunk.subarray(from, i + 1));
+          return concat(parts);
+        }
+      }
+    }
+    if (started)
+      parts.push(chunk.subarray(from));
+    consumed += chunk.length;
+  }
+}
+function parse2(bytes) {
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (cause) {
+    throw inputError("stdin is not valid UTF-8", cause);
+  }
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (cause) {
+    throw inputError(`stdin is not valid JSON: ${describe2(cause)}`, cause);
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw inputError("stdin is not a JSON object");
+  }
+  return value;
+}
+function concat(parts) {
+  if (parts.length === 1)
+    return parts[0];
+  let length = 0;
+  for (const part of parts)
+    length += part.length;
+  const out = new Uint8Array(length);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
+function describe2(cause) {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+// node_modules/@getty/agent-bun-runtime/dist/output.js
+async function writeStdout(bytes) {
+  await Bun.write(Bun.stdout, bytes);
+}
+async function writeOutput(output, write = writeStdout) {
+  if (output.byteLength === 0)
+    return;
+  await write(output);
+}
+
+// node_modules/@getty/agent-bun-runtime/dist/main.js
+var encoder = new TextEncoder;
+async function main(options) {
+  const writeError = options.stderr ?? writeStderr;
+  const policy = options.onFailure ?? "open";
+  if (policy !== "open" && policy !== "closed" && policy !== "silent") {
+    await report(writeError, new AgentRuntimeError("INTERNAL_ERROR", "input", `main(): onFailure must be "open", "closed" or "silent", got ${describeValue(policy)}`));
+    return 1;
+  }
+  const failed = policy === "closed" ? 2 : policy === "silent" ? 0 : 1;
+  let output;
+  try {
+    output = await respond2(options);
+  } catch (error) {
+    await report(writeError, error);
+    return failed;
+  }
+  try {
+    await writeOutput(output, options.stdout ?? writeStdout);
+  } catch (cause) {
+    await report(writeError, new AgentRuntimeError("OUTPUT_FAILED", "output", `stdout could not be written: ${describe3(cause)}`, { cause }));
+    return failed;
+  }
+  return 0;
+}
+async function respond2(options) {
+  const codec = codecImplementation(options.codec);
+  const input = await step("input", () => readJsonObject(options.stdin ?? Bun.stdin.stream(), options.maxInputBytes === undefined ? {} : { maxBytes: options.maxInputBytes }));
+  const invocation = await step("decode", () => codec.decode(input, { processCwd: options.cwd ?? process.cwd() }));
+  const context = Object.freeze({ invocation, env: options.env ?? process.env });
+  const effects = validateEffects(await step("handler", () => options.handler(context)));
+  const text = await step("encode", () => {
+    const encoded = codec.encode(effects, invocation);
+    if (typeof encoded !== "string")
+      throw new Error("the codec returned no string");
+    if (encoded === "" && effects[0]?.kind !== "no-decision") {
+      throw new Error(`the codec returned no output for ${effects.map(({ kind }) => kind).join(", ")}`);
+    }
+    return encoded;
+  });
+  return encoder.encode(text);
+}
+async function step(stage, run) {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof AgentRuntimeError)
+      throw error;
+    const code = stage === "handler" ? "HANDLER_FAILED" : "INTERNAL_ERROR";
+    const message = stage === "handler" ? describe3(error) : `${stage} failed: ${describe3(error)}`;
+    throw new AgentRuntimeError(code, stage, message, { cause: error });
+  }
+}
+async function report(writeError, error) {
+  const typed = error instanceof AgentRuntimeError ? error : new AgentRuntimeError("INTERNAL_ERROR", "input", describe3(error), { cause: error });
+  const line = `agent-bun-runtime: ${typed.code}: ${typed.message.replace(/[\r\n]+/g, " ")}
+`;
+  try {
+    await writeError(line);
+  } catch {}
+}
+async function writeStderr(text) {
+  await Bun.write(Bun.stderr, text);
+}
+function describeValue(value) {
+  if (typeof value === "string")
+    return JSON.stringify(value);
+  if (value === null)
+    return "null";
+  return typeof value === "object" ? "an object" : String(value);
+}
+function describe3(value) {
+  if (value instanceof Error)
+    return value.message || value.name;
+  return String(value);
+}
+// node_modules/@getty/agent-bun-runtime/dist/claude-code.js
+var LIFTED_COMMON = ["session_id", "cwd"];
+var EVENTS = {
+  SessionStart: {
+    placement: "session-start-input"
+  },
+  UserPromptSubmit: {
+    placement: "prompt-input"
+  },
+  PreToolUse: {
+    tool: true
+  },
+  PostToolUse: {
+    placement: "tool-result",
+    tool: true
+  },
+  CwdChanged: {}
+};
+var HOST = { kind: "claude-code", surface: "command-hook" };
+function isClaudeCodeEvent(name) {
+  return Object.hasOwn(EVENTS, name);
+}
+function typeName(value) {
+  if (value === null)
+    return "null";
+  if (Array.isArray(value))
+    return "an array";
+  return typeof value === "object" ? "an object" : `a ${typeof value}`;
+}
+function inputInvalid(message) {
+  return new AgentRuntimeError("HOOK_INPUT_INVALID", "decode", message);
+}
+function unsupported2(message) {
+  return new AgentRuntimeError("HOOK_EFFECT_UNSUPPORTED", "encode", message);
+}
+function checkString(input, key, event) {
+  const value = input[key];
+  if (value === undefined || typeof value === "string")
+    return;
+  throw inputInvalid(`Claude Code ${event} input: ${key} is ${typeName(value)}, expected a string`);
+}
+function stringField(input, key) {
+  const value = input[key];
+  return typeof value === "string" ? value : undefined;
+}
+var claudeCode = defineCodec("claude-code", {
+  decode(input, { processCwd }) {
+    const event = input.hook_event_name;
+    if (typeof event !== "string") {
+      throw inputInvalid(`Claude Code input: hook_event_name is ${typeName(event)}, expected a string`);
+    }
+    if (!isClaudeCodeEvent(event))
+      return decodeGenericEvent(HOST, event, input, { processCwd });
+    const rule = EVENTS[event];
+    for (const key of LIFTED_COMMON)
+      checkString(input, key, event);
+    if (rule.tool === true)
+      checkString(input, "tool_name", event);
+    const toolName = stringField(input, "tool_name");
+    const tool = rule.tool === true && toolName !== undefined && input.tool_input !== undefined ? { name: toolName, input: input.tool_input } : undefined;
+    return createInvocation({
+      host: HOST,
+      nativeEvent: event,
+      processCwd,
+      hostWorkingDirectory: stringField(input, "cwd"),
+      hostSessionId: stringField(input, "session_id"),
+      tool,
+      nativeInput: input
+    });
+  },
+  encode(effects, invocation) {
+    if (effects.length === 1 && effects[0]?.kind === "no-decision")
+      return "";
+    const event = invocation.event.nativeName;
+    if (!isClaudeCodeEvent(event)) {
+      throw unsupported2(`the Claude Code codec has no rules for event ${JSON.stringify(event)}: only no-decision`);
+    }
+    let systemMessage;
+    let additionalContext;
+    let permission;
+    let updatedInput;
+    for (const effect of effects) {
+      switch (effect.kind) {
+        case "notify-user":
+          systemMessage = effect.text;
+          break;
+        case "add-context": {
+          const placement = EVENTS[event].placement;
+          if (placement === undefined) {
+            throw unsupported2(`Claude Code ${event} cannot deliver add-context`);
+          }
+          if (effect.placement !== placement) {
+            throw unsupported2(`Claude Code ${event} cannot deliver add-context at placement ${JSON.stringify(effect.placement)}, only ${placement}`);
+          }
+          additionalContext = effect.text;
+          break;
+        }
+        case "tool-permission":
+          if (event !== "PreToolUse")
+            throw unsupported2(`Claude Code ${event} cannot deliver tool-permission`);
+          permission = effect;
+          break;
+        case "tool-input":
+          if (event !== "PreToolUse")
+            throw unsupported2(`Claude Code ${event} cannot deliver tool-input`);
+          updatedInput = effect.input;
+          break;
+        default: {
+          const kind = effect.kind;
+          throw unsupported2(`Claude Code ${event} cannot deliver effect ${JSON.stringify(kind)} in this list`);
+        }
+      }
+    }
+    if (permission?.decision === "deny" && updatedInput !== undefined) {
+      throw unsupported2(`Claude Code ${event} cannot deliver tool-input with a tool-permission deny`);
+    }
+    const specific = {};
+    if (permission !== undefined) {
+      specific.permissionDecision = permission.decision;
+      if (permission.reason !== undefined)
+        specific.permissionDecisionReason = permission.reason;
+    }
+    if (updatedInput !== undefined)
+      specific.updatedInput = updatedInput;
+    if (additionalContext !== undefined)
+      specific.additionalContext = additionalContext;
+    const output = {};
+    if (systemMessage !== undefined)
+      output.systemMessage = systemMessage;
+    if (Object.keys(specific).length > 0)
+      output.hookSpecificOutput = { hookEventName: event, ...specific };
+    if (Object.keys(output).length === 0)
+      throw unsupported2("the Claude Code codec received no effect to deliver");
+    return `${JSON.stringify(output)}
+`;
+  }
+});
+
+// node_modules/@getty/agent-bun-runtime/dist/codex.js
+var EVENTS2 = {
+  SessionStart: {
+    lifts: [],
+    placement: "session-start-input"
+  },
+  SubagentStart: {
+    lifts: ["turn_id"],
+    placement: "subagent-input"
+  },
+  UserPromptSubmit: {
+    lifts: ["turn_id"],
+    placement: "prompt-input"
+  },
+  PreToolUse: {
+    lifts: ["turn_id", "tool_name"]
+  },
+  PostToolUse: {
+    lifts: ["turn_id", "tool_name"],
+    placement: "tool-result"
+  }
+};
+var COMMAND_TOOLS = ["Bash", "apply_patch"];
+var HOST2 = { kind: "codex", surface: "command-hook" };
+var LONE_SURROGATE = /\p{Cs}/u;
+var RUST_BLANK = /^\p{White_Space}*$/u;
+function isCodexEvent(name) {
+  return Object.hasOwn(EVENTS2, name);
+}
+function typeName2(value) {
+  if (value === null)
+    return "null";
+  if (Array.isArray(value))
+    return "an array";
+  return typeof value === "object" ? "an object" : `a ${typeof value}`;
+}
+function inputInvalid2(message) {
+  return new AgentRuntimeError("HOOK_INPUT_INVALID", "decode", message);
+}
+function unsupported3(message) {
+  return new AgentRuntimeError("HOOK_EFFECT_UNSUPPORTED", "encode", message);
+}
+function stringField2(input, key) {
+  const value = input[key];
+  return typeof value === "string" ? value : undefined;
+}
+function hasLoneSurrogate(value) {
+  if (typeof value === "string")
+    return LONE_SURROGATE.test(value);
+  if (typeof value !== "object" || value === null)
+    return false;
+  if (Array.isArray(value))
+    return value.some(hasLoneSurrogate);
+  return Object.entries(value).some(([key, child]) => LONE_SURROGATE.test(key) || hasLoneSurrogate(child));
+}
+var codex = defineCodec("codex", {
+  decode(input, { processCwd }) {
+    const event = input.hook_event_name;
+    if (typeof event !== "string") {
+      throw inputInvalid2(`Codex input: hook_event_name is ${typeName2(event)}, expected a string`);
+    }
+    if (!isCodexEvent(event))
+      return decodeGenericEvent(HOST2, event, input, { processCwd });
+    const lifts = EVENTS2[event].lifts;
+    for (const key of ["session_id", "cwd", ...lifts]) {
+      const value = input[key];
+      if (value === undefined || typeof value === "string")
+        continue;
+      throw inputInvalid2(`Codex ${event} input: ${key} is ${typeName2(value)}, expected a string`);
+    }
+    const toolName = stringField2(input, "tool_name");
+    const hasTool = lifts.includes("tool_name") && toolName !== undefined && "tool_input" in input;
+    return createInvocation({
+      host: HOST2,
+      nativeEvent: event,
+      processCwd,
+      hostWorkingDirectory: stringField2(input, "cwd"),
+      hostSessionId: stringField2(input, "session_id"),
+      hostTurnId: lifts.includes("turn_id") ? stringField2(input, "turn_id") : undefined,
+      tool: hasTool ? { name: toolName, input: input.tool_input } : undefined,
+      nativeInput: input
+    });
+  },
+  encode(effects, invocation) {
+    const event = invocation.event.nativeName;
+    if (effects.every((effect) => effect.kind === "no-decision"))
+      return "";
+    if (!isCodexEvent(event)) {
+      throw unsupported3(`the Codex codec has no rules for event ${JSON.stringify(event)}: only no-decision`);
+    }
+    const kinds = effects.map((effect) => effect.kind);
+    if (event === "PreToolUse" && kinds.includes("tool-permission") && kinds.includes("tool-input")) {
+      throw unsupported3("Codex PreToolUse cannot deliver tool-permission and tool-input together: Codex fails the hook on updatedInput beside deny, and its allow beside updatedInput grants nothing");
+    }
+    let specific;
+    let systemMessage;
+    for (const effect of effects) {
+      switch (effect.kind) {
+        case "no-decision":
+          break;
+        case "notify-user":
+          if (LONE_SURROGATE.test(effect.text)) {
+            throw unsupported3(`Codex ${event} cannot deliver notify-user text with an unpaired UTF-16 surrogate`);
+          }
+          systemMessage = effect.text;
+          break;
+        case "add-context":
+          specific = encodeContext(event, effect);
+          break;
+        case "tool-permission":
+          if (event !== "PreToolUse")
+            throw unsupported3(`Codex ${event} cannot deliver tool-permission, only PreToolUse`);
+          specific = encodePermission(effect);
+          break;
+        case "tool-input":
+          if (event !== "PreToolUse")
+            throw unsupported3(`Codex ${event} cannot deliver tool-input, only PreToolUse`);
+          specific = encodeToolInput(effect, invocation);
+          break;
+        default: {
+          const kind = effect.kind;
+          throw unsupported3(`Codex ${event} cannot deliver effect ${JSON.stringify(kind)}`);
+        }
+      }
+    }
+    const output = {};
+    if (specific !== undefined)
+      output.hookSpecificOutput = { hookEventName: event, ...specific };
+    if (systemMessage !== undefined)
+      output.systemMessage = systemMessage;
+    return `${JSON.stringify(output)}
+`;
+  }
+});
+function encodeContext(event, effect) {
+  const placement = EVENTS2[event].placement;
+  if (effect.placement !== placement) {
+    const only = placement === undefined ? "it has no placement" : `only ${placement}`;
+    throw unsupported3(`Codex ${event} cannot deliver add-context at placement ${JSON.stringify(effect.placement)}, ${only}`);
+  }
+  if (LONE_SURROGATE.test(effect.text)) {
+    throw unsupported3(`Codex ${event} cannot deliver add-context text with an unpaired UTF-16 surrogate`);
+  }
+  return { additionalContext: effect.text };
+}
+function encodePermission(effect) {
+  if (effect.decision !== "deny") {
+    throw unsupported3(`Codex PreToolUse cannot deliver tool-permission ${JSON.stringify(effect.decision)}: Codex rejects allow and ask, only deny`);
+  }
+  const reason = effect.reason ?? "";
+  if (RUST_BLANK.test(reason)) {
+    throw unsupported3("Codex PreToolUse cannot deliver a deny whose reason is only white space");
+  }
+  if (LONE_SURROGATE.test(reason)) {
+    throw unsupported3("Codex PreToolUse cannot deliver a deny reason with an unpaired UTF-16 surrogate");
+  }
+  return { permissionDecision: "deny", permissionDecisionReason: reason };
+}
+function encodeToolInput(effect, invocation) {
+  const tool = invocation.tool;
+  if (tool === undefined) {
+    throw unsupported3("Codex PreToolUse cannot deliver tool-input without tool_name and tool_input in the input");
+  }
+  const input = effect.input;
+  if (COMMAND_TOOLS.includes(tool.name)) {
+    const keys = Object.keys(input);
+    if (keys.length !== 1 || keys[0] !== "command" || typeof input.command !== "string") {
+      throw unsupported3(`Codex PreToolUse cannot deliver tool-input for ${tool.name} other than exactly { command: string }: Codex reads nothing else`);
+    }
+  }
+  if (hasLoneSurrogate(input)) {
+    throw unsupported3("Codex PreToolUse cannot deliver tool-input with an unpaired UTF-16 surrogate in a key or string");
+  }
+  return { permissionDecision: "allow", updatedInput: input };
+}
+
+// ts/handler.ts
+var CODECS = { "claude-code": claudeCode, codex };
+var PLACEMENTS2 = { UserPromptSubmit: "prompt-input", SessionStart: "session-start-input" };
+var NOTHING = { kind: "no-decision" };
+var LONE_SURROGATE2 = /\p{Cs}/u;
+function text(s) {
+  return toBuffer(s).toString("utf8");
+}
+function commandOf(input) {
+  if (typeof input !== "object" || input === null || Array.isArray(input))
+    return null;
+  const command = input["command"];
+  return typeof command === "string" && !LONE_SURROGATE2.test(command) ? cstr(utf8Bytes(command)) : null;
+}
+function handlerFor(root) {
+  return ({ invocation }) => {
+    const forCodex = invocation.host.kind === "codex";
+    const event = invocation.event.nativeName;
+    const v = newVerdict();
+    if (event === "UserPromptSubmit" || event === "SessionStart") {
+      const line = situation(root, forCodex, v);
+      return line === null ? NOTHING : { kind: "add-context", text: text(line), audience: "model", placement: PLACEMENTS2[event] };
+    }
+    if (event !== "PreToolUse" || invocation.tool?.name !== "Bash")
+      return NOTHING;
+    const command = commandOf(invocation.tool.input);
+    const reason = command === null ? null : objection(root, command, forCodex, v);
+    return reason === null ? NOTHING : { kind: "tool-permission", decision: "deny", reason: text(reason) };
+  };
+}
+async function runHook(host, root, io = {}) {
+  const codec = host !== undefined && Object.hasOwn(CODECS, host) ? CODECS[host] : undefined;
+  if (codec === undefined) {
+    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(`loadguard: pass-through (unknown host ${JSON.stringify(host ?? null)})
+`);
+    return 0;
+  }
+  return main({ ...io, codec, handler: handlerFor(root), onFailure: "silent", maxInputBytes: MAX_PAYLOAD });
+}
+
 // ts/learnlist.ts
 import { closeSync as closeSync3, constants as constants4, existsSync as existsSync2, fsyncSync, mkdirSync as mkdirSync2, openSync as openSync3, readFileSync as readFileSync2, readSync as readSync3, renameSync as renameSync2, statSync as statSync2, unlinkSync, writeSync } from "fs";
 
@@ -2079,7 +2840,7 @@ function listPath(environ) {
 function isEntry(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v) && typeof v["command"] === "string";
 }
-function parse2(text) {
+function parse3(text) {
   const out = [];
   for (const line of text.split(`
 `).slice(0, MAX_LINES)) {
@@ -2118,7 +2879,7 @@ function read3(path) {
   }
   if (n > MAX_BYTES)
     return [[], "too-large"];
-  return [parse2(new TextDecoder("utf-8").decode(buf.subarray(0, n))), null];
+  return [parse3(new TextDecoder("utf-8").decode(buf.subarray(0, n))), null];
 }
 function makedirs2(path, mode) {
   const head = dirname2(path);
@@ -2325,12 +3086,13 @@ var package_default = {
     bunVersion: "1.4.5"
   },
   scripts: {
-    build: "bun build --target=bun --outdir=dist ts/driver.ts ts/confine.ts ts/watch.ts ts/cli.ts",
+    build: "bun build --target=bun --outdir=dist ts/hook.ts ts/driver.ts ts/confine.ts ts/watch.ts ts/cli.ts",
     "check-dist": "sh ts/check-dist.sh",
     typecheck: "tsc -p tsconfig.json",
     test: "bun test ./ts/test/"
   },
   devDependencies: {
+    "@getty/agent-bun-runtime": "0.2.0",
     "@types/bun": "1.4.5",
     typescript: "7.0.2"
   }
@@ -2841,7 +3603,7 @@ function fromStdin(raw) {
   return s.endsWith(`
 `) ? s.slice(0, -1) : s;
 }
-async function main(args, stdin, where = {}) {
+async function main2(args, stdin, where = {}) {
   const c = {
     root: where.root ?? "",
     uid: where.uid ?? process.getuid?.() ?? -1,
@@ -3476,8 +4238,10 @@ if (args.length === 1 && mode === "--report") {
   out = reportStatus("");
 } else if (args.length === 1 && mode === "scope-call") {
   out = utf8Bytes(scopeCall(await Bun.stdin.text()));
+} else if (args.length === 3 && mode === "hook") {
+  rc = await runHook(args[1], utf8Bytes(args[2]));
 } else if (args.length >= 4 && mode === "cli") {
-  const r = await main(args.slice(4), async () => new Uint8Array(await Bun.stdin.arrayBuffer()), { root: args[1], start: Number(args[2]), me: Number(args[3]) });
+  const r = await main2(args.slice(4), async () => new Uint8Array(await Bun.stdin.arrayBuffer()), { root: args[1], start: Number(args[2]), me: Number(args[3]) });
   await Bun.write(Bun.stdout, r.stdout);
   await Bun.write(Bun.stderr, r.stderr);
   rc = r.rc;

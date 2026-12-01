@@ -2325,12 +2325,13 @@ var package_default = {
     bunVersion: "1.4.5"
   },
   scripts: {
-    build: "bun build --target=bun --outdir=dist ts/driver.ts ts/confine.ts ts/watch.ts ts/cli.ts",
+    build: "bun build --target=bun --outdir=dist ts/hook.ts ts/driver.ts ts/confine.ts ts/watch.ts ts/cli.ts",
     "check-dist": "sh ts/check-dist.sh",
     typecheck: "tsc -p tsconfig.json",
     test: "bun test ./ts/test/"
   },
   devDependencies: {
+    "@getty/agent-bun-runtime": "0.2.0",
     "@types/bun": "1.4.5",
     typescript: "7.0.2"
   }

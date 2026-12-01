@@ -24,6 +24,17 @@ including the fake busctl's log of every argv. Launching the watcher, the
 confine entry and the production watcher are checked by TS-only classes
 below, on the fake host of test_confine.
 
+The hook entry on the SDK (k20): every `decide ROOT` call of the C driver
+is mirrored a second time through `driver.js hook HOST ROOT`, the handler
+dist/hook.js runs, with the host the C hook reads off that call
+(from_codex(): turn_id, or Codex's environment on SessionStart) as the
+argument. Three differences are bridged, each by name (compare_hook(),
+one_object()): the LF the SDK's codecs end the JSON with; a payload no
+host sends (no JSON object with a string hook_event_name), which the SDK
+refuses where the C hook reads on; and bytes after the JSON object, which
+the SDK never reads and the C hook takes for a broken payload. dist/hook.js itself, which has no root, is compared
+with the production C binary on the recorded payloads (HookEntry).
+
 Bun: $LOADGUARD_BUN, else `bun` on PATH; without one every test here is
 skipped, with the reason. Bun's caches go to a temporary directory, never
 ~/.bun. Without a C compiler the inherited setUpModule skips as well.
@@ -31,6 +42,7 @@ skipped, with the reason. Bun's caches go to a temporary directory, never
 
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -51,6 +63,7 @@ from loadguard import confine as py_confine  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DRIVER_JS = os.path.join(ROOT, "dist", "driver.js")
+HOOK_JS = os.path.join(ROOT, "dist", "hook.js")
 CONFINE_JS = os.path.join(ROOT, "dist", "confine.js")
 WATCH_JS = os.path.join(ROOT, "dist", "watch.js")
 BUN = os.environ.get("LOADGUARD_BUN") or shutil.which("bun")
@@ -100,6 +113,71 @@ def compare(c, ts, argv, stdin):
             "  C:  rc=%r stdout=%r stderr=%r\n  TS: rc=%r stdout=%r stderr=%r"
             % (argv[1:], stdin[:300], c.returncode, c.stdout, c.stderr[:500],
                ts.returncode, ts.stdout, ts.stderr[:500]))
+
+
+HOSTS = ("claude-code", "codex")
+REFUSED = re.compile(rb"agent-bun-runtime: HOOK_INPUT_INVALID: [^\n]+\n")
+
+
+def host_payload(stdin):
+    """The payload if a host could have sent it: a JSON object with a
+    string hook_event_name. Else None."""
+    try:
+        doc = json.loads(stdin.decode("utf-8"))
+    except ValueError:
+        return None
+    if isinstance(doc, dict) and isinstance(doc.get("hook_event_name"), str):
+        return doc
+    return None
+
+
+def one_object(stdin):
+    """stdin up to the end of its first JSON object, as the SDK reads it
+    (a host may keep stdin open); stdin itself if nothing follows."""
+    try:
+        text = stdin.decode("utf-8")
+        start = len(text) - len(text.lstrip(" \t\r\n"))
+        doc, end = json.JSONDecoder().raw_decode(text, start)
+    except ValueError:
+        return stdin
+    if not isinstance(doc, dict) or not text[end:].strip(" \t\r\n"):
+        return stdin
+    return text[:end].encode("utf-8")
+
+
+def host_of(stdin, env):
+    """The host the C hook takes a call for (from_codex()): the argument
+    the TS entry gets instead."""
+    doc = host_payload(stdin) or {}
+    if doc.get("hook_event_name") == "SessionStart":
+        root = env.get("PLUGIN_ROOT")
+        codex = root is not None and root == env.get("CLAUDE_PLUGIN_ROOT")
+    else:
+        codex = isinstance(doc.get("turn_id"), str)
+    return "codex" if codex else "claude-code"
+
+
+def compare_hook(c, ts, stdin, what):
+    """The TS hook entry against the C hook. Returns "same" or "refused".
+
+    Bridged, and nothing else (the caller bridges a third, one_object()):
+    1. the LF after the JSON (the SDK's codecs write it, the C hook does
+       not); silence stays silence;
+    2. a payload no host sends: the SDK refuses it (exit 0, nothing on
+       stdout, its one line on stderr), whatever the C hook made of it.
+    """
+    want = (c.returncode, c.stdout + b"\n" if c.stdout else b"",
+            c.stderr)
+    if (ts.returncode, ts.stdout, ts.stderr) == want:
+        return "same"
+    if (host_payload(stdin) is None and ts.returncode == 0
+            and ts.stdout == b"" and REFUSED.fullmatch(ts.stderr)):
+        return "refused"
+    raise AssertionError(
+        "TS hook differs from the C hook\n  call:  %r\n  stdin: %r\n"
+        "  C:  rc=%r stdout=%r stderr=%r\n  TS: rc=%r stdout=%r stderr=%r"
+        % (what, stdin[:300], c.returncode, c.stdout, c.stderr[:500],
+           ts.returncode, ts.stdout, ts.stderr[:500]))
 
 
 def snapshot(dirs):
@@ -166,6 +244,7 @@ class Parity:
     """Mixin: every C driver call of the test gets its TS twin."""
 
     compared = 0
+    hooked = 0
 
     def twin(self, run, driver):
         def mirrored(argv, stdin=b"{}", env=None, timeout=30):
@@ -179,6 +258,16 @@ class Parity:
                     ts = run_ts(argv[1:], stdin, env, timeout)
                     type(self).compared += 1
                     compare(proc, ts, argv, stdin)
+                    if argv[1] == "decide" and len(argv) == 3:
+                        # The SDK stops at the end of the object: there
+                        # the C hook answers for the object alone.
+                        read = one_object(stdin)
+                        c = (proc if read == stdin
+                             else run(argv, read, env, timeout))
+                        args = ["hook", host_of(read, env), argv[2]]
+                        ts = run_ts(args, stdin, env, timeout)
+                        if compare_hook(c, ts, read, args) == "same":
+                            type(self).hooked += 1
                 return proc
             # A watcher writes: roll the C run back, let TS repeat it.
             dirs = [env.get("XDG_STATE_HOME"), env.get("XDG_RUNTIME_DIR")]
@@ -227,7 +316,18 @@ class Slots(Parity, tt.Slots):
     pass
 
 
-class Decide(Parity, tt.Decide):
+class HookParity(Parity):
+    """A class whose `decide` calls must reach the TS hook entry too."""
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        if cls.hooked == 0:
+            raise AssertionError("%s: no decide call was answered alike by "
+                                 "the TS hook entry" % cls.__name__)
+
+
+class Decide(HookParity, tt.Decide):
     pass
 
 
@@ -235,15 +335,15 @@ class Report(Parity, tt.Report):
     pass
 
 
-class Context(Parity, tt.Context):
+class Context(HookParity, tt.Context):
     pass
 
 
-class CodexPayloads(Parity, tt.CodexPayloads):
+class CodexPayloads(HookParity, tt.CodexPayloads):
     pass
 
 
-class Calibration(Parity, tt.Calibration):
+class Calibration(HookParity, tt.Calibration):
     pass
 
 
@@ -251,7 +351,7 @@ class Extract(Parity, tl.Extract):
     pass
 
 
-class LearnedHook(Parity, tl.Hook):
+class LearnedHook(HookParity, tl.Hook):
     pass
 
 
@@ -291,6 +391,250 @@ class Harness(unittest.TestCase):
                     driver=stub)
         with self.assertRaises(AssertionError):
             compare(c, ts, [tt.BIN["driver"], "heavy"], b"")
+
+
+def run_hook(args, stdin, env, timeout=30):
+    """dist/hook.js, the entry the hosts will run: the host as argument."""
+    return run_ts(args, stdin, env, timeout, driver=HOOK_JS)
+
+
+class HookHarness(unittest.TestCase):
+    """compare_hook() can fail: only its named differences pass."""
+
+    def proc(self, stdout=b"", stderr=b"", rc=0):
+        return subprocess.CompletedProcess([], rc, stdout, stderr)
+
+    def test_only_the_bridged_differences_pass(self):
+        deny, good = b'{"hookSpecificOutput":{}}', tt.payload("make test")
+        refused = b"agent-bun-runtime: HOOK_INPUT_INVALID: no object\n"
+        self.assertEqual(compare_hook(
+            self.proc(deny), self.proc(deny + b"\n"), good, []), "same")
+        self.assertEqual(compare_hook(
+            self.proc(), self.proc(), good, []), "same")
+        self.assertEqual(compare_hook(
+            self.proc(deny), self.proc(stderr=refused), b"{}", []), "refused")
+        for c, ts, stdin in (
+                (self.proc(deny), self.proc(deny), good),            # no LF
+                (self.proc(deny), self.proc(deny + b"\n\n"), good),
+                (self.proc(), self.proc(b"\n"), good),
+                (self.proc(deny), self.proc(deny[:-1] + b"\n"), good),
+                (self.proc(deny), self.proc(), good),
+                (self.proc(), self.proc(deny + b"\n"), good),
+                (self.proc(), self.proc(rc=1), good),
+                (self.proc(), self.proc(stderr=b"x\n"), good),
+                # The SDK may refuse only what no host sends, and in silence.
+                (self.proc(deny), self.proc(stderr=refused), good),
+                (self.proc(), self.proc(stderr=refused, rc=1), b"{}"),
+                (self.proc(), self.proc(b"{}\n", refused), b"{}"),
+                (self.proc(), self.proc(stderr=refused * 2), b"{}"),
+                (self.proc(), self.proc(stderr=b"TypeError: x\n"), b"{}")):
+            with self.subTest(c=c, ts=ts):
+                with self.assertRaises(AssertionError):
+                    compare_hook(c, ts, stdin, [])
+
+    def test_one_object(self):
+        self.assertEqual(one_object(b' {"a": "}"} x'), b' {"a": "}"}')
+        for stdin in (b'{"a": 1}', b'{"a": 1} \n', b"[1] x", b"{", b"",
+                      b"\xff{} x"):
+            self.assertEqual(one_object(stdin), stdin)
+
+
+class HookBytes(unittest.TestCase):
+    """What the TS entry prints, pinned literally: the bytes
+    test_claude_code_bytes_unchanged pins for the C hook, and one LF."""
+
+    def out(self, host, stdin, **env):
+        proc = run_ts(["hook", host, tt.THRASH], stdin, tt.base_env(**env))
+        self.assertEqual((proc.returncode, proc.stderr), (0, b""))
+        return proc.stdout
+
+    def test_claude_code_bytes_with_the_lf(self):
+        deny = (b'{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
+                b'"permissionDecision":"deny","permissionDecisionReason":'
+                b'"loadguard: heavy command refused (make test): memory '
+                b'pressure full=59.9% (limit 10%), swap 100% used (limit '
+                b'90%).\\nWait and retry later; light commands (git status, '
+                b'ls, cat) still run."}}\n')
+        # The host is the argument: Codex's environment changes nothing.
+        for env in ({}, tt.CLAUDE_ENV, tt.CODEX_ENV):
+            with self.subTest(env=env):
+                self.assertEqual(self.out(
+                    "claude-code", tt.payload("make test"), **env), deny)
+                for event in tt.CONTEXT_EVENTS:
+                    self.assertEqual(
+                        self.out("claude-code", tt.event_payload(event),
+                                 **env),
+                        b'{"hookSpecificOutput":{"hookEventName":"'
+                        + event.encode() + b'","additionalContext":"'
+                        + tt.THRASH_LINE.encode() + b'"}}\n')
+
+    def test_codex_bytes_with_the_lf(self):
+        deny = (b'{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
+                b'"permissionDecision":"deny","permissionDecisionReason":'
+                b'"loadguard: heavy command refused (make test): memory '
+                b'pressure full=59.9% (limit 10%), swap 100% used (limit '
+                b'90%).\\nWait and retry later; light commands (git status, '
+                b'ls, cat) still run"}}\n')
+        line = (b"loadguard: memory pressure full=59.9% (limit 10%), swap "
+                b"100% used (limit 90%). Heavy commands refused until it "
+                b"eases: prove, make test, builds, new claude -p/--bg. Light "
+                b"commands still run.")
+        # Neither a missing turn_id nor Claude Code's environment makes it
+        # Claude Code's spelling.
+        for env in ({}, tt.CLAUDE_ENV, tt.CODEX_ENV):
+            with self.subTest(env=env):
+                for stdin in (tt.payload("make test"), tt.codex_payload(
+                        "pre-tool-use.json", "make test")):
+                    self.assertEqual(self.out("codex", stdin, **env), deny)
+                for event, stdin in (
+                        ("SessionStart", tt.codex_payload(
+                            "session-start.json")),
+                        ("UserPromptSubmit", tt.event_payload(
+                            "UserPromptSubmit"))):
+                    self.assertEqual(
+                        self.out("codex", stdin, **env),
+                        b'{"hookSpecificOutput":{"hookEventName":"'
+                        + event.encode() + b'","additionalContext":"'
+                        + line + b'"}}\n')
+
+
+class HookEntry(unittest.TestCase):
+    """dist/hook.js against the production C binary on every recorded
+    payload, for both hosts. Neither has a root: this is the live host, so
+    the context events run with LOADGUARD_THROTTLE=0 (their line carries
+    figures that move between two calls); the recorded commands are light,
+    which no state of the host refuses."""
+
+    REFUSED = {"broken.json", "empty.json", "invalid-utf8.json",
+               "not-an-object.json", "updated-input/probe-a.hook-out.json",
+               "updated-input/probe-c.hook-out.json"}
+
+    def recorded(self):
+        for sub in ("", "codex", "events", "updated-input"):
+            d = os.path.join(tt.FIXTURES, sub)
+            for name in sorted(os.listdir(d)):
+                if name.endswith(".json"):
+                    with open(os.path.join(d, name), "rb") as f:
+                        yield os.path.join(sub, name), f.read()
+
+    def test_recorded_payloads(self):
+        same, refused = 0, set()
+        for name, stdin in self.recorded():
+            doc = host_payload(stdin) or {}
+            off = doc.get("hook_event_name") in tt.CONTEXT_EVENTS
+            env = tt.base_env(**({"LOADGUARD_THROTTLE": "0"} if off else {}))
+            c = subprocess.run([tt.BIN["hook"]], input=stdin, env=env,
+                               capture_output=True, timeout=30)
+            self.assertEqual((c.returncode, c.stdout), (0, b""), name)
+            for host in HOSTS:
+                with self.subTest(payload=name, host=host):
+                    ts = run_hook([host], stdin, env)
+                    if compare_hook(c, ts, stdin, [host, name]) == "same":
+                        same += 1
+                    else:
+                        refused.add(name)
+        self.assertEqual(refused, self.REFUSED)
+        self.assertGreaterEqual(same, 2 * 16)
+
+    def test_light_command_reads_nothing_of_the_host(self):
+        for host in HOSTS:
+            proc = run_hook([host], tt.payload("git status"), tt.base_env())
+            self.assertEqual((proc.returncode, proc.stdout, proc.stderr),
+                             (0, b"", b""))
+
+    def test_no_host_no_decision(self):
+        # A hook line without the host, or with one this entry does not
+        # know: fail open, and say so where a manual run shows it.
+        for args in ([], ["gemini"], ["claude-code "], ["Codex"], [""]):
+            with self.subTest(args=args):
+                proc = run_hook(args, tt.payload("git status"),
+                                tt.base_env())
+                self.assertEqual((proc.returncode, proc.stdout), (0, b""))
+                self.assertTrue(proc.stderr.startswith(
+                    b"loadguard: pass-through (unknown host "), proc.stderr)
+                self.assertEqual(proc.stderr.count(b"\n"), 1)
+
+
+class HookBroken(unittest.TestCase):
+    """Fail open, and silent (invariant 1, onFailure "silent"): input the
+    SDK cannot read ends with exit 0 and not a byte on stdout — under
+    thrash too, with a command the hook would refuse."""
+
+    def payload(self, **fields):
+        doc = json.loads(tt.payload("make test"))
+        doc.update(fields)
+        return json.dumps(doc).encode("utf-8")
+
+    def big(self, size):
+        """A heavy payload of exactly size bytes."""
+        pad = size - len(self.payload(pad=""))
+        return self.payload(pad="x" * pad)
+
+    def assert_silent(self, proc):
+        self.assertEqual((proc.returncode, proc.stdout), (0, b""),
+                         proc.stderr)
+        self.assertTrue(REFUSED.fullmatch(proc.stderr), proc.stderr)
+
+    def broken(self, host):
+        cases = [b"", b" \n\t", b"not json", b"nul", b"{", b"[]", b'"Bash"',
+                 self.payload()[:-1], self.payload()[:-2] + b",}",
+                 self.payload(note="x").replace(b'"x"', b'"\xff"'),
+                 self.big((8 << 20) + 1), self.big(9 << 20),
+                 self.payload(hook_event_name=7),
+                 self.payload(hook_event_name=None),
+                 self.payload(session_id=123), self.payload(cwd=["/"]),
+                 self.payload(tool_name=7), self.payload(tool_name={})]
+        if host == "codex":   # Claude Code's payloads have no turn_id
+            cases.append(self.payload(turn_id=5))
+        return cases
+
+    def test_the_command_would_be_refused(self):
+        # The control: these payloads are broken, not light. Intact, and up
+        # to the 8 MiB bound, the same command is denied.
+        for host in HOSTS:
+            for stdin in (self.payload(), self.big(2 << 20),
+                          self.big(8 << 20)):
+                with self.subTest(host=host, size=len(stdin)):
+                    proc = run_ts(["hook", host, tt.THRASH], stdin,
+                                  tt.base_env())
+                    self.assertEqual((proc.returncode, proc.stderr),
+                                     (0, b""))
+                    self.assertIn(b'"permissionDecision":"deny"',
+                                  proc.stdout)
+
+    def test_broken_input_under_thrash(self):
+        for host in HOSTS:
+            for stdin in self.broken(host):
+                with self.subTest(host=host, stdin=stdin[:60]):
+                    self.assert_silent(run_ts(
+                        ["hook", host, tt.THRASH], stdin, tt.base_env()))
+
+    def test_broken_input_through_the_entry(self):
+        for host in HOSTS:
+            for stdin in self.broken(host):
+                with self.subTest(host=host, stdin=stdin[:60]):
+                    self.assert_silent(run_hook([host], stdin,
+                                                tt.base_env()))
+
+    def test_wrong_typed_keys_the_decision_reads(self):
+        # Keys the SDK does not check: the handler reads them as the C hook
+        # does, and has no command. Silent, without a line.
+        for host in HOSTS:
+            for stdin in (self.payload(tool_input=None),
+                          self.payload(tool_input="make test"),
+                          self.payload(tool_input=["make test"]),
+                          self.payload(tool_input={"command": 7}),
+                          self.payload(tool_input={"command": ["make"]}),
+                          self.payload(tool_input={}),
+                          self.payload(tool_name="bash"),
+                          self.payload(hook_event_name="PostToolUse"),
+                          self.payload(hook_event_name="Stop")):
+                with self.subTest(host=host, stdin=stdin):
+                    proc = run_ts(["hook", host, tt.THRASH], stdin,
+                                  tt.base_env())
+                    self.assertEqual(
+                        (proc.returncode, proc.stdout, proc.stderr),
+                        (0, b"", b""))
 
 
 class Edges(unittest.TestCase):
