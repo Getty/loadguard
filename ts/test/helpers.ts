@@ -14,6 +14,7 @@ export const HOME = "/home/getty";
 export const SLICE_CGROUP =
   "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-00000000-9000.scope";
 const DRIVER = join(ROOT, "dist", "driver.js");
+const HOOK = join(ROOT, "dist", "hook.js");
 const encoder = new TextEncoder();
 
 // One module instance serves every test file: an afterAll() here binds to the
@@ -99,13 +100,22 @@ export interface Run {
   stderr: string;
 }
 
-/** The bundle as the starters run it: absolute Bun, no project config. */
-export function driver(args: string[], stdin: Uint8Array = encoder.encode("{}"), env = baseEnv()): Run {
+/** A bundle as the starters run it: absolute Bun, no project config. */
+function bundle(entry: string, args: string[], stdin: Uint8Array, env: Record<string, string>): Run {
   const proc = Bun.spawnSync(
-    [process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", DRIVER, ...args],
+    [process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", entry, ...args],
     { stdin, env },
   );
   return { rc: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
+}
+
+export function driver(args: string[], stdin: Uint8Array = encoder.encode("{}"), env = baseEnv()): Run {
+  return bundle(DRIVER, args, stdin, env);
+}
+
+/** dist/hook.js, the entry the hosts run, on the live host: `hook.js HOST`. */
+export function hookEntry(args: string[], stdin: Uint8Array, env = baseEnv()): Run {
+  return bundle(HOOK, args, stdin, env);
 }
 
 /** The hook's answer: "" or the deny reason; anything else fails. */

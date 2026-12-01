@@ -17,9 +17,22 @@ touching `hooks/hooks.json` or `.codex-plugin/plugin.json`.
 
 ## Invariants
 
-1. **Fail open.** Any internal error, unreadable `/proc` file, missing systemd →
-   pass the command through untouched and exit 0. A broken guard must never brick
-   every session on the host.
+1. **Fail open, and silent.** Any internal error, unreadable `/proc` file, missing
+   systemd, unreadable payload → pass the command through untouched: exit 0, not a
+   byte on stdout. A broken guard must never brick every session on the host, and
+   never show a hook error on every call. stderr may carry one line, which the hosts
+   show only in a manual run or a debug log:
+   - C hook (wired until k23): `loadguard: pass-through (…)` for a payload it cannot
+     parse; nothing for an empty one.
+   - TS entry `dist/hook.js <host>` (k20, SDK 0.2.0): `main()` with
+     `onFailure: "silent"`, `maxInputBytes` 8 MiB. Whatever the SDK refuses — empty,
+     cut short, not JSON, not UTF-8, over 8 MiB, no string `hook_event_name`,
+     `session_id`/`cwd`/`tool_name` (Codex: `turn_id`) not a string, a throwing
+     handler — ends with `agent-bun-runtime: <CODE>: <message>`; a missing or
+     unknown host argument with `loadguard: pass-through (unknown host …)`. Never
+     `"open"` (exit 1 is a visible hook error) and never `"closed"` (exit 2 blocks
+     every Bash call and erases the prompt on UserPromptSubmit).
+   Exit 0 covers the entry only: the starter's own failures are k23's to keep silent.
 2. **Cheap.** Runs before every Bash call of every session. No subprocess in the
    normal path (read `/proc` directly — no `jq`, `ps`, `free`), target < 30 ms.
    The hook path is C with vendored cJSON (Python startup alone costs ~180 ms on
@@ -155,7 +168,8 @@ Unit-test the decision function on recorded snapshots: turn files from
 `~/load-incidents/` into fixtures (PSI + meminfo + command → expected decision).
 The test driver (`-DLOADGUARD_TEST`) runs the real decision against a fixture
 root (`decide ROOT`, `slots ROOT`, `measure ROOT`, `report ROOT`, `explain ROOT`,
-`heavy`, `extract`, `watch SESSION ROOT...` — one watcher pass per root);
+`heavy`, `extract`, `watch SESSION ROOT...` — one watcher pass per root;
+`dist/driver.js` also `hook HOST ROOT`, the TS entry with a root);
 running processes are JSON specs in `t/fixtures/procs/`, context
 event payloads (for `decide ROOT`) in `t/fixtures/events/`. Tests set
 `XDG_STATE_HOME` so the developer's learned list never leaks in. The production
