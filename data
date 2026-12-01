@@ -1,0 +1,27 @@
+---
+claimed_at: 2026-12-01T07:50:39Z
+claimed_by: loadguard
+class: standard
+completed: 2026-12-01T07:50:39Z
+created: 2026-11-27T15:51:20Z
+depends_on:
+- 23
+id: 29
+priority: low
+started: 2026-12-01T07:50:39Z
+status: done
+tags:
+- getty-bun
+- k11
+- tests
+title: Drop the 64-byte cwd path emulation after the switch
+updated: 2026-12-01T07:50:39Z
+---
+
+src/loadguard-hook.c builds <root>/proc/<pid>/cwd in a 64-byte buffer (start_run ~2209 and ~2179). With a test root longer than ~45 chars the learned cwd comes out empty; four Watch tests in test_learn and test_parity fail under a long TMPDIR (also on main). Production (empty root) is unaffected. The TS watcher reproduces the limit for parity (k21). Once C is gone (B7, k23), remove the emulation from the TS watcher and its tests.
+
+2026-12-01 07:44 Worker started (same run as k30): the goldens in t/golden/Watch.jsonl were recorded under a short root, where the 64-byte path did not bite, so the quirk is not frozen.
+
+2026-12-01 07:47 Done: ts/watcher.ts reads the cwd link through the full path (the 64-byte emulation is gone); a long-root case in ts/test/watcher.test.ts was red before and is green now. No golden changed: Watch.jsonl was recorded under a short root, and the replay is green under a 70-character TMPDIR on another file system. Verified: make test exit 0 (bun test 405 pass / 1 skip / 0 fail, dist/ matches a fresh build). Tree: unstaged on top of the staged k30 (ts/watcher.ts, ts/test/watcher.test.ts, dist/watch.js, dist/driver.js).
+
+Committed as d245924
