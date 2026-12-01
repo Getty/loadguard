@@ -54,8 +54,11 @@ describe("locks", () => {
 });
 
 describe("one pass", () => {
-  test("a call over the limit is learned with its cwd", () => {
-    const dir = tempDir(), root = join(dir, "pass1");
+  // The long root: the C watcher read the cwd link through a 64-byte path and
+  // lost it there (k29); production has no root, a fixture may be anywhere.
+  for (const name of ["pass1", "a-root-so-long-that-proc-pid-cwd-lies-beyond-sixty-four-bytes/pass1"])
+  test(`a call over the limit is learned with its cwd (${name.length > 5 ? "long" : "short"} root)`, () => {
+    const dir = tempDir(), root = join(dir, name);
     const scope = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-1f0e2d3c-4100.scope";
     const page = 4096n, wrap = "source /x && eval 'perl t/big.t' < /dev/null && pwd -P >| /tmp/claude-1a2b-cwd";
     write(root, "proc/meminfo", "MemTotal:        8025928 kB\n");
