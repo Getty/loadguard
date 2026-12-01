@@ -3098,7 +3098,7 @@ var package_default = {
     platforms: ["linux"]
   },
   scripts: {
-    build: "bun build --target=bun --outdir=dist ts/hook.ts ts/driver.ts ts/confine.ts ts/watch.ts ts/cli.ts",
+    build: "bun build --target=bun --outdir=dist ts/hook.ts ts/driver.ts ts/confine.ts ts/watch.ts ts/cli.ts ts/latency.ts",
     "check-dist": "sh ts/check-dist.sh",
     "check-scratch": "sh ts/check-scratch.sh",
     typecheck: "tsc -p tsconfig.json",
