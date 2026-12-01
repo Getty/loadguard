@@ -6,13 +6,102 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # Named, so that steps run under `bash -eo pipefail`: a failing `make`
+    # in front of `| tee` fails the step.
+    shell: bash
+
 jobs:
-  simpici:
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # skilletor renders the starters. Getty/skilletor has no release tag to
+      # pin yet: this is the commit getty-bun-install names in its evidence
+      # for "Check the copy in CI" (skilletor 0.9.0).
+      SKILLETOR_COMMIT: 3641b4b12c7bfff2ecce537eee6dc06d06ae0680
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: Getty/simpici/action@main
+
+      # The one Bun version of this repository is gettyBun.bunVersion; the
+      # suite fails on any other ("this run is on the pinned Bun").
+      - name: Read the Bun pin from package.json
+        id: pin
+        run: |
+          bun=$(jq -er .gettyBun.bunVersion package.json)
+          echo "bun=$bun" >> "$GITHUB_OUTPUT"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.pin.outputs.bun }}
+
+      - name: Tools the suite and the render need
         env:
-          SIMPICI_CONCURRENCY: "2"
+          BUN_PIN: ${{ steps.pin.outputs.bun }}
+        run: |
+          for tool in sh flock mkfifo cmp make git node; do command -v "$tool"; done
+          test "$(bun --version)" = "$BUN_PIN"
+
+      - name: Install the dev dependencies
+        run: bun install --frozen-lockfile
+
+      # getty-bun-install, "Check the copy in CI": skilletor from its
+      # install.sh --no-plugin (here from a clone at the pinned commit), the
+      # target named in a user config a fresh runner does not have, then the
+      # render of .claude/skilletor.json into .claude/skills/. A failed
+      # render is a warning and exit 0: `make check-starters` below is what
+      # fails without it.
+      - name: Render the provider's skills with skilletor
+        run: |
+          git init -q "$RUNNER_TEMP/skilletor"
+          git -C "$RUNNER_TEMP/skilletor" fetch -q --depth 1 https://github.com/Getty/skilletor.git "$SKILLETOR_COMMIT"
+          git -C "$RUNNER_TEMP/skilletor" checkout -q FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/skilletor" rev-parse HEAD)" = "$SKILLETOR_COMMIT"
+          sh "$RUNNER_TEMP/skilletor/install.sh" --no-plugin --bin-dir "$RUNNER_TEMP/bin"
+          mkdir -p ~/.claude && { [ -e ~/.claude/skilletor.json ] || echo '{"targets":["claude"]}' > ~/.claude/skilletor.json; }
+          "$RUNNER_TEMP/bin/skilletor" trust agent-bun-runtime
+          "$RUNNER_TEMP/bin/skilletor" sync --scope project
+
+      # Typecheck, the bun:test suite, dist/ against a fresh build on this
+      # machine. After the render, so that the suite's own comparison of the
+      # starters runs instead of skipping.
+      - name: make test
+        run: make test 2>&1 | tee "$RUNNER_TEMP/test.log"
+
+      # Green only when every test file ran. The real-scope tests skip
+      # themselves without a user bus, the install test without a mirror
+      # (it runs below): each skip is listed here.
+      - name: The suite ran; what it skipped
+        run: |
+          grep -E '^\(skip\)|^ *[0-9]+ (pass|skip|fail)$|^Ran ' "$RUNNER_TEMP/test.log" || true
+          files=$(ls ts/test/*.test.ts | wc -l)
+          grep -Eq "^Ran [1-9][0-9]* tests across $files files\." "$RUNNER_TEMP/test.log"
+          grep -Eq '^ *[1-9][0-9]* pass$' "$RUNNER_TEMP/test.log"
+          grep -Eq '^ *0 fail$' "$RUNNER_TEMP/test.log"
+
+      - name: Starters against the render, gettyBun against the schema
+        run: make check-starters
+
+      # The one place the install path runs end to end: the installing hook
+      # line downloads the pinned Bun (about 40 MB, verified against the
+      # SHA256 of the pin block) into a scratch GETTY_HOME, then the hot
+      # line runs on it.
+      - name: Install test with a real download
+        env:
+          LOADGUARD_BUN_MIRROR: https://github.com/oven-sh/bun/releases/download
+        run: |
+          bun test ./ts/test/wiring.test.ts -t 'with a mirror' 2>&1 | tee "$RUNNER_TEMP/install.log"
+          grep -Eq '^ *1 pass$' "$RUNNER_TEMP/install.log"
+
+      # Information only, never a gate: a shared runner's timing is noise.
+      - name: Hook latency on this runner (information only)
+        env:
+          GETTY_HOME: ${{ runner.temp }}/getty
+        run: sh ts/latency.sh 30 install || echo "ts/latency.sh exit $? (information only)"
