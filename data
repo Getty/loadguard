@@ -1,0 +1,36 @@
+---
+claimed_at: 2026-12-01T08:11:42Z
+claimed_by: loadguard
+class: standard
+completed: 2026-12-01T08:11:42Z
+created: 2026-11-27T14:08:05Z
+depends_on:
+- 23
+id: 25
+priority: high
+started: 2026-12-01T08:11:42Z
+status: done
+tags:
+- getty-bun
+- k11
+title: B9 Live check and latency script
+updated: 2026-12-01T08:11:42Z
+---
+
+Live check on agent-lab in a temp HOME (L6): claude -p --plugin-dir and Codex with own CODEX_HOME; deny, context, LF, confine, watcher. Deliver a measurement script for reuben that needs only fixtures and the bundled entry: median and p90 warm, a cold run as option. The reuben measurement itself is the hub's, after the AVX2 fix in 0.2.0.
+
+2026-12-01 06:18 Brief 2026-12-01: the reuben measurement is done by the release AI; deliver the script plus instructions.
+
+2026-12-01 07:52 Worker started: reading starter, wiring and fixtures; plan: measurement script (sh + small bundled timing entry), then the live checks on agent-lab in temp homes.
+
+2026-12-01 07:59 Deliverable A drafted: ts/latency.sh (POSIX sh, positional words: N json install cold drop force) + entry dist/latency.js (ts/latency.ts, logic ts/timing.ts) + ts/test/latency.test.ts (19 tests green, also with TMPDIR on a disk so the cold path runs). Timing: warm series by the entry on the slot's Bun (Bun.nanoseconds around each spawn), the one cold call by the script from /proc/uptime (10 ms steps, no process). Own choices, not Getty's: PSI refusal at some avg10 >= 10 %; the 25 ms limit is held against every hook-line series (light, heavy, forced deny); cold drop uses echo 1 (page cache), as L3 names it; exit 0/3/2/1 = within/over/not measured/starter failed. Deny can only be forced where >= 1 % swap is used or memory full >= 1 % (limit floor is 1): on agent-lab (swap 0 %) the deny series reports 'not measured'. Adding ts/latency.ts to the build script changes dist/cli.js and dist/driver.js too: they bundle package.json.
+
+2026-12-01 08:02 Live check Claude Code 2.1.333 on agent-lab (temp HOME/CLAUDE_CONFIG_DIR/GETTY_HOME/XDG_STATE_HOME, claude -p --plugin-dir <copy of the tree>, haiku, 6 short runs): (1) missing slot: every hot hook exit 0, stdout empty, Bash ran; the starter's stderr line did not reach the model. (2) first start: async SessionStart install took 3.7 s (08:00:52.570 backgrounded, 08:00:56.270 done: download, verify, publish, confine); meanwhile 4 hot hooks passed through in 15-27 ms each (host's own timing); afterwards the session sat in loadguard-<id8>-<pid>.scope with the watcher (nice 10, ppid 1) in it; scope and watcher gone after the session. (3) deny with the SDK's trailing LF is accepted: forced by LOADGUARD_HEAVY_SLOTS=1 plus a sleeping stand-in named prove in app-loadguard.slice (no pressure knob can force anything here: swap 0 %, full 0.0, floor of the limits is 1); the model got the reason as 'PreToolUse:Bash hook error: loadguard: heavy command refused (make test): 1/1 heavy slots busy ...'. (4) context line on SessionStart and UserPromptSubmit and the pressure deny: plugin copy whose hot lines run dist/driver.js hook claude-code <thrash fixture> (the entry with a root); host: 'Successfully parsed and validated hook JSON output', 'provided additionalContext (213 chars)', the model quoted both lines. (5) light command under that fixture: silent, ran. No token in any capture. Codex next.
+
+2026-12-01 08:07 Live check Codex 0.148.0 (temp CODEX_HOME, plugin installed from a local marketplace copy: 'codex plugin marketplace add' + 'codex plugin add loadguard@...'): OPENAI_API_KEY has no credits ('You have no credits remaining'), so no model turn; the model side was a local stand-in for /v1/responses (model_providers.<x>.base_url, as the agent-irc check did) that asks for one shell command through Codex's code-mode exec tool and logs what Codex sends back. Without persisted trust codex exec skips the plugin's hooks silently (nothing in --json, nothing created); they ran only with codex exec's own --dangerously-bypass-hook-trust (temp home, our own hook file) - my choice, flagged in the report. With it: light command silent and ran; deny reaches the model as 'Command blocked by PreToolUse hook: loadguard: heavy command refused (make test): 1/1 heavy slots busy (...) ... whole suite. Command: make test' (no final period, k14); context line on SessionStart and UserPromptSubmit arrives as a developer message without the 'loadguard status' pointer (thrash fixture through dist/driver.js hook codex); codex sat in loadguard-<id8>-<pid>.scope with the watcher (nice 10), chain codex > bwrap(comm 3) > codex-linux-sandbox > bash -c '<cmd>'; missing slot: silent pass-through, failed async install not shown by exec. Slip: one 'codex features list' ran without CODEX_HOME set, and the login file in the real Codex home has that minute as mtime (token refresh by Codex, presumably); nothing else there was touched.
+
+2026-12-01 08:09 agent-lab figures of ts/latency.sh (real slot from the one allowed download, N=30, 399 processes, load ~1.5): hook line light 24.0 ms median / 25.0 p90, heavy (make test, with the /proc scan) 35.1 / 36.6, bundle alone 16.1 / 17.0, sh+starter 7.9; forced deny not measurable here (swap 0 %). Verdict by the script: FAIL, over: heavy. Also found, outside this card: (a) the heavy pass path costs ~11 ms more than the light one on a 399-process host (the C hook: ~3.5 ms on reuben) - whether the 25 ms limit is meant for the light path only or for every PreToolUse answer is the hub's call; the script holds every hook-line series against it and names which is over. (b) No LOADGUARD_* knob can force a deny or a context line on a host with 0 % swap used and full avg10 0.0: the limits' floor is 1. (c) Layout docs (k26) should list ts/latency.sh, ts/timing.ts and dist/latency.js. (d) The install word of the script was only run up to a failing ensure (unreachable mirror, exit 1): the one real download went to the SessionStart timing.
+
+2026-12-01 08:09 Done: ts/latency.sh + ts/latency.ts/ts/timing.ts (dist/latency.js) + ts/test/latency.test.ts; package.json build list (rebuilds dist/cli.js and dist/driver.js, which bundle package.json). Verified: make test on the pinned Bun exit 0 (424 pass, 1 skip = the mirror install test, 0 fail, 425 tests in 12 files; no scratch left; dist/ matches a fresh build), starters cmp-equal to the render; the new file also green with TMPDIR on a disk (cold path); real run on agent-lab and live checks on Claude Code 2.1.333 and Codex 0.148.0 as noted above. Tree is commit-ready, nothing committed. Temp homes, units, watchers and captures removed and checked.
+
+Committed as 9697c59
