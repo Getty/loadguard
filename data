@@ -1,0 +1,15 @@
+---
+class: standard
+created: 2026-12-01T08:39:34Z
+id: 32
+priority: medium
+started: 2026-12-01T08:39:36Z
+status: todo
+tags:
+- getty-bun
+- tests
+title: Calibration against the live incident snapshots is gone since k30
+updated: 2026-12-01T08:39:36Z
+---
+
+Until k30 a Python test (snapshot.py parse_incident) rebuilt every snapshot under the incident directory of the host and checked the thresholds against it; it skipped itself on hosts without that directory, so it never ran on the recording host. Since k30 the golden class Calibration holds only the 3 excerpts in t/fixtures/incidents (6 calls). Port the incident parser to TS as a bun:test that runs where the incident directory exists (reuben) and skips visibly elsewhere, so a threshold change is checked against all recorded incidents again.
