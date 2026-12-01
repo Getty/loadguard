@@ -1924,9 +1924,8 @@ function startRun(w, sh, now) {
     return;
   }
   r.command = cmd;
-  const path = fit(w.root + "/proc/" + sh.pid + "/cwd", 64);
   try {
-    r.cwd = fromBuffer(readlinkSync2(pathOf(path), { encoding: "buffer" })).slice(0, PATH_MAX - 1);
+    r.cwd = fromBuffer(readlinkSync2(pathOf(w.root + "/proc/" + sh.pid + "/cwd"), { encoding: "buffer" })).slice(0, PATH_MAX - 1);
   } catch {
     r.cwd = "";
   }

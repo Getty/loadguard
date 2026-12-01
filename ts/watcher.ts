@@ -404,10 +404,8 @@ function startRun(w: Watch, sh: WProc, now: number): void {
     return;
   }
   r.command = cmd;
-  // C reads the link through a 64-byte path: a long root loses it.
-  const path = fit(w.root + "/proc/" + sh.pid + "/cwd", 64);
   try {
-    r.cwd = fromBuffer(readlinkSync(pathOf(path), { encoding: "buffer" })).slice(0, PATH_MAX - 1);
+    r.cwd = fromBuffer(readlinkSync(pathOf(w.root + "/proc/" + sh.pid + "/cwd"), { encoding: "buffer" })).slice(0, PATH_MAX - 1);
   } catch {
     r.cwd = "";
   }
