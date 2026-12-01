@@ -16,8 +16,8 @@ tells the model why, with the numbers and a lighter alternative. While
 memory stays short, the model hears it with every prompt, before it tries;
 when the host is calm, loadguard adds nothing to the context.
 
-Linux only. The same plugin runs under Codex; see [Codex](#codex). On Windows
-it installs and stays silent: every hook ends at once, without a message.
+Linux only. The same plugin runs under Codex; see [Codex](#codex). On macOS
+and Windows it installs and does nothing; see [Requirements](#requirements).
 
 ## The problem this solves
 
@@ -124,7 +124,7 @@ processes at all — reading them can itself stall on swap.
 ### Learning what is heavy
 
 A fixed list cannot know every command that eats memory. So each confined
-session also gets a watcher: a detached run of the same C binary, inside
+session also gets a watcher: a small detached process on the same runtime, inside
 the session's scope, that looks every 2 seconds at the resident memory of
 each `Bash` call — the shell Claude Code (or Codex) runs the call in, and
 everything below it, added up. When one call reaches 20 % of RAM
@@ -168,8 +168,7 @@ Busy heavy slots alone do not add the line — the host is fine then, a slot
 frees up soon, and a refused command says so when it happens. The line is
 repeated on every prompt while the pressure lasts. It reaches the model as
 `additionalContext` of the `UserPromptSubmit` and `SessionStart` hooks, from
-the same C binary, which reads two kernel files for it and no process list
-(about 0.6 ms). `LOADGUARD_THROTTLE=0` turns it off along with the refusals.
+the same hook, which reads two kernel files for it and no process list. `LOADGUARD_THROTTLE=0` turns it off along with the refusals.
 
 Things loadguard leaves alone on purpose:
 
@@ -185,13 +184,15 @@ Things loadguard leaves alone on purpose:
 Built:
 
 - **Session confinement** (above), with limits from environment variables.
-- **The `PreToolUse` hook on `Bash`**, a small C binary compiled on the first
-  `SessionStart`. It refuses heavy commands under memory pressure or with
-  every heavy slot busy (above) and lets everything else through unchanged.
-  Until the binary exists (still building, no compiler, build failed) the
-  hook exits 0 and nothing is refused.
+- **The `PreToolUse` hook on `Bash`**, a TypeScript bundle shipped with the
+  plugin and run on a pinned [Bun](https://bun.sh) (see
+  [Requirements](#requirements)). It refuses heavy commands under memory
+  pressure or with every heavy slot busy (above) and lets everything else
+  through unchanged. Whenever it cannot run — Bun not installed yet, a
+  payload it cannot read, any error of its own — it exits 0 and nothing is
+  refused.
 - **The pressure line** (above) on `UserPromptSubmit` and `SessionStart`,
-  from the same binary: one line while memory is under pressure, nothing
+  from the same bundle: one line while memory is under pressure, nothing
   otherwise.
 - **Learning heavy commands** (above): a watcher per session learns the
   exact text of a call that reached 20 % of RAM; the hook refuses it like a
@@ -201,7 +202,8 @@ Built:
 - **Codex support** (below), built against the Codex 0.153.4 sources and
   confirmed in a live run with codex-cli 0.153.4: the session is confined,
   the pressure line arrives, heavy commands are refused, and the shell
-  holds the exact command text that learning reads.
+  holds the exact command text that learning reads. The Bun version of the
+  hooks ran under codex-cli 0.148.0 with a stand-in for the model.
 
 The design, with the measurements behind each decision, is in
 [`docs/design.md`](docs/design.md) (German).
@@ -216,13 +218,21 @@ The design, with the measurements behind each decision, is in
   manager stops at your last logout and takes its scopes along — including a
   `claude` you left running in `screen` or `tmux`. loadguard therefore does
   not confine without linger.
-- **Python 3** for the `SessionStart` hooks and the CLI. Standard library only.
-- **A C compiler** (`$CC`, else `cc` or `gcc`) for the first build of the hook.
-  It builds in the background into the plugin's data directory and rebuilds
-  when its sources change. Without a compiler the hook stays a pass-through.
+- **`sh`, and once the tools to fetch Bun:** `curl` or `wget`, `unzip`,
+  `sha256sum` or `shasum`, `flock` and `mktemp`. loadguard runs on Bun 1.4.5,
+  which it installs itself: the first session start downloads it once (about
+  40 MB, about 100 MB unpacked) from Bun's GitHub releases, checks its
+  SHA-256 and puts it under `~/.getty/runtimes/bun/1.4.5/` (`GETTY_HOME`
+  moves that directory). Other Getty plugins that pin the same version share
+  it. It is never put on your `PATH` and does not touch a Bun you installed
+  yourself. Nothing is compiled on your machine; there is no Python and no
+  C compiler to install any more.
 
-macOS and containers without a user manager are not supported; there the
-plugin does nothing.
+macOS, Windows and containers without a user manager are not supported; there
+the plugin does nothing. On macOS and on Windows every hook ends with exit 0
+and no Bun is downloaded. Under Claude Code on Windows that still starts a
+shell for each hook, and without Git Bash it may show a hook error (not
+tried); disable the plugin there.
 
 ## Configuration
 
@@ -267,7 +277,7 @@ from a session or with the full path
 | `loadguard explain '<command>'` | what the hook would do with this Bash command right now — a dry run, nothing is executed |
 | `loadguard doctor` | whether loadguard can work on this host; exits 1 if something that should work does not |
 | `loadguard learned` | the learned commands: number, peak memory, when last seen big, where, the exact text |
-| `loadguard forget <n>…` / `--all` | drop learned commands by their number in `learned`, or all of them |
+| `loadguard forget <n>…` / `forget all` | drop learned commands by their number in `learned`, or all of them |
 
 ```
 $ loadguard status
@@ -276,7 +286,7 @@ slots:   1/2 heavy busy
          prove -lr t/ in ~/dev/sunriser
 heavy:   a heavy command would run now
 session: confined in loadguard-7085681a-2882634.scope
-hook:    /home/you/.claude/plugins/data/loadguard-getty/bin/loadguard-hook (installed as loadguard@getty)
+hook:    decided in-process by /home/you/.claude/plugins/cache/getty/loadguard/<version>/dist/cli.js, the hook's own code
 
 $ loadguard explain 'dzil test'
 heavy:   yes (dzil test)
@@ -289,14 +299,18 @@ verdict: deny; the model is told:
          Wait for one to finish, then retry; light commands (git status, ls, cat) still run. When you retry, run a single test file instead of the whole suite.
 ```
 
-The answers come from the hook binary itself, through two read-only report
-modes, so the CLI and the hook cannot disagree. The limits are read from the
-CLI's own environment — the session's, when the model runs it. Under memory
-pressure `status` does not look at running processes, just as the hook does
-not: reading them can stall on swap. Without a hook binary (not built yet, no
-compiler) `status` and `explain` say that the hook is passing everything
-through; `doctor` says how to build it. The CLI itself never builds or
-refuses anything.
+The answers come from the hook's own code, bundled into the CLI, so the CLI
+and the hook cannot disagree. The limits are read from the CLI's own
+environment — the session's, when the model runs it. Under memory pressure
+`status` does not look at running processes, just as the hook does not:
+reading them can stall on swap. The CLI never refuses anything.
+
+Arguments are plain words: `loadguard help`, `loadguard forget all`. `explain`
+without a command reads it from standard input, which is how to ask about a
+command that starts with `-`. `doctor` also says whether the pinned Bun is in
+place. The CLI runs on that same Bun: started by hand before any session has
+installed it, it downloads it first, and if that fails it ends with one
+`getty-bun: …` line and exit 1.
 
 ## Install
 
@@ -309,13 +323,22 @@ claude plugin install loadguard@getty
 
 Or from inside Claude Code: `/plugin marketplace add Getty/marketplace`, then
 `/plugin install loadguard@getty`. New sessions are confined from then on.
-The first session start builds the hook in the background, which takes a few
-seconds; until it exists nothing is refused and no pressure line is shown,
-and that first session gets no watcher, so it learns nothing. `loadguard
-doctor`, run from a new session, shows whether everything is in place.
+The first session start downloads Bun in the background (see
+[Requirements](#requirements)); that took a few seconds on a fast line. Until
+it is there nothing is refused and no pressure line is shown; the session is
+confined and gets its watcher as soon as the download is done. If the
+download fails (no network, a missing tool), loadguard stays silent and tries
+again at the next session start. `loadguard doctor` shows whether everything
+is in place.
 
 To update, run `claude plugin update loadguard@getty` and start a new
-session. If the hook's sources changed, it rebuilds on that session start.
+session. Nothing is built on your machine; an update that pins a newer Bun
+downloads it once, next to the old one.
+
+Updating from 0.2.x: Python and the C compiler are no longer needed. The
+hook binary an older version built in the plugin's data directory is not used
+any more and can be deleted. The learned list is kept. `forget --all` and
+`--help` became `forget all` and `help`.
 
 ## Turning it off
 
@@ -324,7 +347,7 @@ session. If the hook's sources changed, it rebuilds on that session start.
   the default.
 - **Refusing and the pressure line:** start `claude` with
   `LOADGUARD_THROTTLE=0`, same rule.
-- **Learning:** `LOADGUARD_LEARN=0`, same rule; `loadguard forget --all`
+- **Learning:** `LOADGUARD_LEARN=0`, same rule; `loadguard forget all`
   empties the list.
 - **The whole plugin:** `claude plugin disable loadguard@getty`, or
   `claude plugin uninstall loadguard@getty`.
@@ -335,8 +358,8 @@ in its scope until it ends.
 ## Codex
 
 The same plugin works under [Codex](https://github.com/openai/codex) (checked
-against the 0.153.4 sources and live with codex-cli 0.153.4): one
-`hooks/hooks.json` serves both, and Codex fires the same three events. Each
+against the 0.153.4 sources and live with codex-cli 0.153.4): Codex reads its
+own `hooks/codex-hooks.json` and fires the same three events. Each
 Codex session is confined like a Claude Code session — the `codex` process
 goes into its own scope — and the shell commands the model runs are refused
 under the same rules, with the same reason, whether they come from Claude
@@ -353,15 +376,16 @@ codex plugin add loadguard@getty
 ```
 
 Codex asks you to trust a plugin's hooks before it runs them — each of the
-five, and again whenever `hooks/hooks.json` changes. Until you do, loadguard
+four, and again whenever `hooks/codex-hooks.json` changes, so also once after
+updating from 0.2.x. Until you do, loadguard
 is installed but silent: nothing is confined, nothing refused, no error.
 Non-interactive runs (`codex exec`) cannot grant that trust; start `codex`
 once and accept the prompt. To update, run `codex plugin add loadguard@getty`
 again; to remove it, `codex plugin remove loadguard@getty`. As under Claude
 Code (see [Install](#install)), the first session after installing starts
-while the hook is still building: its first prompt gets no pressure line
-and the session no watcher; refusing starts a few seconds in, once the
-build is done. The environment variables under
+while Bun is still downloading: its first prompt gets no pressure line;
+refusing, the scope and the watcher start a few seconds in, once the
+download is done. The environment variables under
 [Configuration](#configuration) apply unchanged, read from the environment
 `codex` was started with.
 
@@ -398,13 +422,18 @@ Differences from Claude Code:
 ## Develop
 
 ```sh
-python3 -m unittest discover -s t -v   # tests
-make                                   # build the hook locally into build/
+bun install --frozen-lockfile   # dev dependencies, Bun 1.4.5
+make                            # rebuild dist/ from ts/
+make test                       # typecheck, tests, dist/ equals a fresh build
+sh ts/latency.sh                # what the PreToolUse hook costs on this host
 ```
 
-Hook path in C with vendored [cJSON](https://github.com/DaveGamble/cJSON);
-everything else is Python 3, standard library only. The tests run on recorded
-snapshots and payloads — never by putting real load on the machine.
+TypeScript in `ts/`, bundled into the committed `dist/` and run on the pinned
+Bun through the [getty-bun](https://github.com/Getty/agent-bun-runtime)
+starters in `bootstrap/`, which are copies and never edited here. The tests
+run on recorded snapshots and payloads — never by putting real load on the
+machine; `t/golden/` holds the answers of the earlier C and Python
+implementation, which the bundles must still give.
 
 ## License
 

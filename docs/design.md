@@ -1,8 +1,19 @@
 # loadguard — Design
 
-Claude Code plugin (Getty marketplace) that **measures and limits the load AI
-processes put on the host, and reports it back to the AI**, so it can steer against
+Plugin for Claude Code and Codex (Getty marketplace) that **measures and limits the
+load AI processes put on the host, and reports it back to the AI**, so it can steer against
 it itself. Target host first: `reuben` (4 cores, ~8 GB RAM; swap = 3.2 GB zram0 + 8 GB `/swapfile`).
+
+**How to read this document.** The sections "Implemented (kN)" record each stage as
+it was decided, built and measured. Until 2026-12-01 (k30) the hook was a C binary and
+the CLI, the confinement and the tests were Python; since then everything is TypeScript
+on a pinned Bun (→ Language and build). The rules, limits, formats and texts described
+here did not change with that, and the goldens hold the new code to them. File and
+function names below are today's. Cost figures marked "C hook" are measurements of the
+old binary on reuben, kept as history; what the hook costs today stands under Language
+and build. Names like `Calibration` or `test_explain_is_the_hook` are test classes and
+methods of the removed Python suite: their calls and expected answers are frozen under
+those names in `t/golden/<Class>.jsonl` (field `test`).
 
 ## The problem, with evidence
 
@@ -78,9 +89,11 @@ Likewise without linger (`/var/lib/systemd/linger/$USER`): otherwise a `claude` 
 `LOADGUARD_CONFINE=0`. Nested `claude -p` deliberately stay in the scope of the
 parent session and share its limit (decided 2026-09-26).
 
-Implemented (k3, `hooks/loadguard-confine`, `lib/loadguard/confine.py`):
+Implemented (k3; today `ts/scope.ts`, entry `dist/confine.js`; tests
+`ts/test/scope.test.ts`, `ts/test/launcher.test.ts`, the goldens `Confine`, `BusctlArgv`,
+`Delegation`, `Descendants`, `FindSession`, `Limits`):
 
-- **A separate async SessionStart hook**, Python. Once per session a subprocess is
+- **A separate async SessionStart hook.** Once per session a subprocess is
   cheap: `busctl --user call … StartTransientUnit` (ships with systemd; no
   re-implemented D-Bus protocol). Live: call 10 ms, move confirmed after ~30 ms
   (`/proc/<pid>/cgroup`, polled for at most 1 s). Async is enough: processes
@@ -156,12 +169,16 @@ otherwise the AI could not even look at what is going on.
 
 ### Implemented (k4): stage 2 + 3
 
-`src/loadguard-hook.c`, tests `t/test_throttle.py`.
+Today `ts/decide.ts` (the rule and the texts), `ts/classify.ts` (heavy, incoming and
+running), `ts/measure.ts`, `ts/slots.ts`; tests `ts/test/decide.test.ts`,
+`ts/test/classify.test.ts`, the goldens `Decide`, `Slots`, `Matcher`, `Measure`,
+`Calibration`, `Edges`, `FailOpen`.
 
-- **One rule, in the C binary:** incoming command heavy **and** (memory pressure
-  **or** all slots taken) → deny JSON on stdout, exit 0. Otherwise no output,
+- **One rule, in one place** (`objection()`): incoming command heavy **and** (memory
+  pressure **or** all slots taken) → deny JSON on stdout, exit 0. Otherwise no output,
   exit 0, as before. A light command triggers not a single read
-  (stdin only); test: `/proc/pressure/memory` as a FIFO does not block it.
+  (stdin only; since k15 also the learned list, below); test: `/proc/pressure/memory`
+  as a FIFO does not block it.
 - **Thresholds**, via env, integers, `%` allowed, invalid or outside
   1–100 (slots 1–4096) → default:
   `LOADGUARD_PSI_FULL` **10** (memory `full avg10` in %),
@@ -169,8 +186,9 @@ otherwise the AI could not even look at what is going on.
   `LOADGUARD_HEAVY_SLOTS` **`max(1, nproc/2)`** (CPUs of the affinity, like `nproc`;
   reuben: 2). `LOADGUARD_THROTTLE=0` — exactly `0` only — switches to pure
   pass-through.
-- **Derivation** from the 54 snapshots (parser k2; test `Calibration` rebuilds each as a
-  `/proc` tree and checks the binary's decision):
+- **Derivation** from the 54 snapshots (k2; the Python test that rebuilt each as a
+  `/proc` tree and checked the decision went with k30 — the golden `Calibration` replays
+  the three excerpts committed in `t/fixtures/incidents/`):
   quiet 18× — full avg10 0.00–2.03 %, swap 50.6–68.3 %;
   thrash 36× — full avg10 45.47–84.51 %, swap 91.9–100 %. Exceptions on swap:
   20260816-204258 (no swap at the time) and 20260917-183232 (right after a
@@ -184,7 +202,7 @@ otherwise the AI could not even look at what is going on.
   it. zram appears only in the reason. Live reuben (2026-09-26): full
   0.01 %, swap 51 %, zram 98 %, 297 processes → nothing refused.
   Snapshots added since, from the build-up or fading of an incident, lie between
-  the two bands; there threshold 10 decides, and `Calibration` checks that too.
+  the two bands; there threshold 10 decides.
 - **No process scan under pressure.** `/proc/<pid>/cmdline` reads the
   argument pages of the foreign process — swapped out during thrash, the reader waits for
   swap IO. A hook timeout does **not** block the command according to the docs: a slow
@@ -233,20 +251,20 @@ otherwise the AI could not even look at what is going on.
   around its own guard. So: wait, light commands work.
   At most three holders, then `+N more`; paths with `~`, control characters and
   invalid UTF-8 as `?`.
-- **Cost** (reuben, 297 processes, 300 runs each including process start, `nice`):
-  light 0.53 ms median (`/bin/true`: 0.50), heavy and quiet with a full scan
-  3.64 ms (p90 4.44), heavy under pressure 0.62 ms. Target < 30 ms.
+- **Cost, C hook** (history; reuben, 297 processes, 300 runs each including process
+  start, `nice`): light 0.53 ms median (`/bin/true`: 0.50), heavy and quiet with a full
+  scan 3.64 ms (p90 4.44), heavy under pressure 0.62 ms. The target then was < 30 ms.
 - **Fail-open:** no PSI file, no swap, unreadable `/proc` → that signal
   reports no pressure; a process that disappears between `readdir` and the read
-  does not count. Never exit 2, SIGPIPE ignored. Output without a
-  trailing newline — the form k7 tested live.
+  does not count. Never exit 2. The C hook printed its JSON without a trailing
+  newline, the form k7 tested live; the SDK's codecs end it with a line feed, which
+  both hosts took live (k25).
 - **Testability:** the root for `/proc` and `/sys` exists only in the test driver
-  (`-DLOADGUARD_TEST`: `decide ROOT`, `slots ROOT`, `measure ROOT`, `heavy`); the
-  production binary always reads the real `/proc`. Running processes come as
-  JSON specs from `t/fixtures/procs/`. **For k5:** a synthetic payload on the
-  production binary's stdin yields the live decision — deny JSON or
-  nothing; *why* something passes, the binary does not say (k5: there is
-  now `--explain` for that).
+  (`dist/driver.js`: `decide ROOT`, `slots ROOT`, `measure ROOT`, `heavy`, …, and
+  `hook HOST ROOT`, the entry with a root); the entries always read the real `/proc`.
+  Running processes come as JSON specs from `t/fixtures/procs/`. A synthetic payload
+  on the stdin of `dist/hook.js <host>` yields the live decision — deny JSON or
+  nothing; *why* something passes says `loadguard explain` (k5).
 - **Races, accepted:** two sessions at the same moment both see a free
   slot; likewise a command whose heavy process is not running yet.
 - **Confirmed live** (2026-09-27, `claude -p --plugin-dir` with Haiku, Claude
@@ -276,16 +294,19 @@ snapshots shows a case only the learned list would have caught; the
   subtree below its shell) reach `LOADGUARD_LEARN_RSS` % of `MemTotal`,
   default **20** (reuben 1.6 GB), 1–100. RSS, not PSS:
   `smaps_rollup` walks the page tables and can hang under thrash.
-- **One watcher per session** (Getty 2026-09-27: A): the hook binary in
-  `--watch` mode, started detached by `hooks/loadguard-confine` after confinement
-  (setsid, stdio to `/dev/null`, `nice`), lives in the session's scope.
+- **One watcher per session** (Getty 2026-09-27: A): an entry of its own,
+  `dist/watch.js` (until k30 the hook binary in `--watch` mode), started detached by
+  the confine entry after confinement (own session, stdio to `/dev/null`, `nice`),
+  lives in the session's scope.
   Every 2 s: the scope's `cgroup.procs`, per PID `/proc/<pid>/stat` and `statm` —
   both without swapping in foreign pages; `cmdline` only once per new
   shell that crosses the threshold. One watcher per scope (`flock` on a
   file in `$XDG_RUNTIME_DIR/loadguard/`); a resumed or
   nested start in the same scope ends immediately. It ends as soon as the
-  session process is gone — it must never keep the scope alive. Without a
-  binary (first session, build running) there is no watcher in that session.
+  session process is gone — it must never keep the scope alive. The first
+  session after an installation has one too: the confine hook installs Bun
+  itself, then confines and starts it (k25, live; with the C hook that session
+  had none, the binary was still being built).
   Rejected: a shared service (singleton over D-Bus, more moving
   parts); only watching during hook runs (a foreground command calls no
   hook while it runs).
@@ -318,9 +339,10 @@ snapshots shows a case only the learned list would have caught; the
 - **Switches:** `LOADGUARD_LEARN=0` (exactly `0` only): no watcher, list
   ignored. `LOADGUARD_THROTTLE=0` switches off all refusing, as before.
 - **CLI:** `loadguard learned` (list with number, peak, last, cwd, command),
-  `loadguard forget <n>` / `--all`; `explain` names a learned match;
+  `loadguard forget <n>` / `forget all`; `explain` names a learned match;
   `doctor` shows learning on/off, entries, this session's watcher.
-- **`hooks/hooks.json` stays unchanged** — otherwise Codex demands new trust.
+- **Codex's hook file stays unchanged** — otherwise Codex demands new trust
+  (`hooks/codex-hooks.json`; until k23 one `hooks/hooks.json` served both hosts).
 - **Limits:** the first run is never caught (that is what the scope limit is for);
   whatever explodes in under 2 s and is killed in the scope can escape the watcher;
   a session without a scope (no linger, `LOADGUARD_CONFINE=0`) does not learn.
@@ -335,11 +357,11 @@ snapshots shows a case only the learned list would have caught; the
 
 ### Implemented (k15): learned list
 
-`src/loadguard-hook.c` (`--watch`, list in the hook and in the slot scan),
-`lib/loadguard/learn.py`, `hooks/loadguard-confine`, `lib/loadguard/cli.py`;
-tests `t/test_learn.py`, plus `t/test_cli.py` `Doctor`,
-`t/test_hook_passthrough.py` `CodexRuns`/`PluginWiring`; fixtures
-`t/fixtures/shells/claude-code.json`.
+Today `ts/watcher.ts` (entry `dist/watch.js`), `ts/learned.ts` (the list in the hook
+and in the slot scan), `startWatcher()` in `ts/scope.ts`, `ts/learnlist.ts` (the list
+for the CLI), `ts/lock.ts`; tests `ts/test/watcher.test.ts`, `ts/test/launcher.test.ts`,
+"learned list (k15)" in `ts/test/decide.test.ts`, the goldens `Watch`, `Extract`,
+`Extraction`, `LearnedHook`, `CliDoctor`; fixtures `t/fixtures/shells/`.
 
 - **Wrapper recorded** (2026-09-27, Claude Code 2.1.283, ten own
   Bash calls; a child read `/proc/<wrapper>/cmdline`, read-only, no
@@ -353,7 +375,7 @@ tests `t/test_learn.py`, plus `t/test_cli.py` `Doctor`,
   UTF-8, `cd x &&`, leading and trailing spaces,
   `run_in_background` (same form): in all ten cases the
   extraction reads back the sent command byte for byte.
-- **One extraction** (`shell_command()`) for watcher and slot scan:
+- **One extraction** (`shellCommand()`) for watcher and slot scan:
   `<shell> -c|-lc <string>`, shell bash, sh, dash or zsh. Claude Code:
   the word after the first `eval `, read the way the shell reads it (`'…'`
   literal, `"…"` with `\"` `\\` `\$` `` \` `` `\<NL>`, `\x`), then exactly
@@ -364,13 +386,14 @@ tests `t/test_learn.py`, plus `t/test_cli.py` `Doctor`,
   only the wrapper, codex → only argv[2]) — so under Claude Code an
   MCP server behind `sh -c 'context7-mcp'` (as on reuben) is never learned; the
   slot scan does not know the harness and takes the wrapper, otherwise argv[2].
-- **Watcher** `loadguard-hook --watch PID`, PID = the process the
+- **Watcher** `dist/watch.js PID`, PID = the process the
   scope was created for (the number in the scope name): a nested
   `claude -p` or another app-server thread asks for the watcher
   that is already running. At start: `comm`/argv[0] `claude` or `codex`,
   `/proc/PID/cgroup` ends in `loadguard-*.scope`, MemTotal readable,
   `$XDG_RUNTIME_DIR` set and `<scope>.watch` in it free via `flock` LOCK_NB
-  (the file holds its PID, for `doctor`) — otherwise exit 0 immediately.
+  (the file holds its PID, for `doctor`; libc's `flock` through `bun:ffi`, else
+  `flock(1)`) — otherwise exit 0 immediately.
   `setpriority` 10, `chdir /`, no output. Every 2 s: start time of the
   session process unchanged (otherwise end, also on a reused
   PID), `cgroup.procs`, per PID `stat` (ppid, comm, start time) and `statm`.
@@ -390,7 +413,7 @@ tests `t/test_learn.py`, plus `t/test_cli.py` `Doctor`,
   directory 0700. Beyond 100 entries the one with the smallest
   `last_seen` drops out; broken lines drop out on write, a file that is too large
   is replaced.
-- **In the hook**: first the patterns, then the list (`K_LEARNED`, holds a
+- **In the hook**: first the patterns, then the list (`Kind.LEARNED`, holds a
   slot). Read via `open(O_NONBLOCK)` and `fstat`: only a regular file
   up to 1 MiB, at most 256 lines — a FIFO in its place does not block the
   light path. Reason: `loadguard: heavy command refused (learned:
@@ -400,24 +423,27 @@ tests `t/test_learn.py`, plus `t/test_cli.py` `Doctor`,
   list is a holder, named after the command (truncated to 48 bytes);
   it reads cmdlines up to 64 KiB, truncated → no match; empty list →
   no extraction.
-- **Start**: `hooks/loadguard-confine` after `confine()`, only on `attached`
-  or `already`, binary from `$CLAUDE_PLUGIN_DATA/bin` (Codex sets it
-  too), detached like the build (fork, setsid, stdio to `/dev/null`,
-  cwd `/`, not waited for). After `attached` the hook runs outside the
+- **Start**: the confine entry after `confine()` (`startWatcher()`), only on
+  `attached` or `already`: `watch.js` next to it in `dist/`, on the Bun it runs
+  on itself, with the starter's flags (`--no-install --config=/dev/null
+  --no-env-file`) and without the variables the starter removes; detached (own
+  session, stdio to `/dev/null`, cwd `/`, nice 10, not waited for). After
+  `attached` the hook runs outside the
   scope — `confine()` moves the session, not the hook chain —, so
   the watcher gets in via `AttachProcessesToUnit`; after `already`
-  the hook is already inside. `hooks.json` unchanged byte for byte (a test
+  the hook is already inside. Codex's hook file unchanged byte for byte (a test
   pins the SHA-256).
-- **Report and CLI**: `--report` has `learn` (`on`, `file`, `state`,
+- **Report and CLI**: the status report has `learn` (`on`, `file`, `state`,
   `entries`, `rss_limit`); `ignored` names `LOADGUARD_LEARN` ≠ `0` and an
   invalid `LOADGUARD_LEARN_RSS`. `loadguard learned` (number, peak,
-  last, cwd, command; ASCII only), `loadguard forget <n>…|--all`; `explain`
+  last, cwd, command; ASCII only), `loadguard forget <n>…|all`; `explain`
   names the match in the heavy label (`yes (learned: …)`); `doctor` has the
   section "learning": list, threshold in GiB, this session's watcher
-  (PID from `<scope>.watch`, whose argv is `… --watch …`). If it is missing in a
+  (PID from `<scope>.watch`, whose argv names `watch.js`, or `--watch` for a C watcher
+  left running from before an update). If it is missing in a
   confined session, that is a FAIL.
-- **Cost** (reuben, 318 processes, 1500 runs each alternating against HEAD,
-  `nice`, process start included): light HEAD 0.579 ms → without a list 0.585,
+- **Cost, C hook** (history; reuben, 318 processes, 1500 runs each alternating against
+  HEAD, `nice`, process start included): light HEAD 0.579 ms → without a list 0.585,
   with 100 entries (19 KB) 0.713 (p90 0.876), 100 entries of 1 KiB each
   (117 KB) 0.939 — parsing every line with cJSON. Heavy with scan 5.716
   → 5.739 without, 5.911 with 100 entries. One watcher tick (driver
@@ -438,7 +464,7 @@ tests `t/test_learn.py`, plus `t/test_cli.py` `Doctor`,
   command or `cd x && cmd` runs without a shell from which the text could be
   read, and is **not learned** under Codex; only calls where
   bash stays (pipes, `;` lists, loops) yield argv[2]
-  (`test_codex_lone_command_leaves_no_shell`). Claude Code is not affected:
+  (`test_codex_lone_command_leaves_no_shell`, golden `Watch`). Claude Code is not affected:
   after the `eval` comes `&& pwd -P …`, the shell stays (as
   recorded). That is why `procs/codex-session.json` runs a
   `;` list since k16 (`prove -lr t/; echo "exit $?"`: bash 7203 → prove 7204),
@@ -464,28 +490,27 @@ tests `t/test_learn.py`, plus `t/test_cli.py` `Doctor`,
 `UserPromptSubmit`/`SessionStart`: only when the load is elevated, one status line into
 the context. In the normal state loadguard costs **zero** context tokens.
 
-Implemented (k6, `src/loadguard-hook.c`, `hooks/hooks.json`; tests
-`t/test_throttle.py` `Context`, `Calibration`, `LiveHost`,
-`t/test_hook_passthrough.py`):
+Implemented (k6; today `situation()` in `ts/decide.ts`, `ts/handler.ts`, the hook
+files; tests "context line" in `ts/test/decide.test.ts`, `ts/test/hook.test.ts`,
+`ts/test/wiring.test.ts`, the goldens `Context`, `Calibration`, `HookEntry`):
 
 - **Signal = exactly the pressure half of k4** (Getty 2026-09-26: like k4, not
   zram): memory `full avg10` ≥ `LOADGUARD_PSI_FULL` or total swap ≥
-  `LOADGUARD_SWAP_USED`. `under_pressure()` is the first half of
-  `no_room()`, both call it — no second comparison, no threshold of its own.
+  `LOADGUARD_SWAP_USED`. `underPressure()` is the first half of
+  `noRoom()`, both call it — no second comparison, no threshold of its own.
   **Full slots alone produce no line:** the host is fine then,
   a slot frees up soon, and the deny reason says so at the moment of the
   attempt. No slot scan, so the path reads no foreign process even at rest
-  (test: cmdline as a FIFO). `Calibration`: in all 54
-  snapshots thrash gets the line, quiet stays silent. Snapshots from the build-up
-  or fading of an incident lie between the bands; there threshold 10 decides, and
-  `Calibration` checks that too.
-- **Same binary, same launcher:** `hook()` branches on
-  `hook_event_name` — `UserPromptSubmit`/`SessionStart` → line or nothing,
-  everything else → the PreToolUse path as before (also without
-  `hook_event_name`). No Python: UserPromptSubmit runs before every prompt
-  of every session.
+  (test: cmdline as a FIFO). In all 54
+  snapshots thrash gets the line, quiet stays silent (checked with the C hook;
+  `Calibration` replays the three committed excerpts). Snapshots from the build-up
+  or fading of an incident lie between the bands; there threshold 10 decides.
+- **Same entry, same hook line:** the handler (`ts/handler.ts`) branches on the
+  event — `UserPromptSubmit`/`SessionStart` → line or nothing, `PreToolUse` on
+  `Bash` → the deny path, anything else → nothing. One process per prompt, no
+  second runtime: UserPromptSubmit runs before every prompt of every session.
 - **Channel:** `{"hookSpecificOutput":{"hookEventName":"<Event>",
-  "additionalContext":"<line>"}}`, without a newline, exit 0. According to the
+  "additionalContext":"<line>"}}`, exit 0. According to the
   hooks docs (code.claude.com/docs/en/hooks, read 2026-09-26), for
   both events plain stdout **and** `additionalContext` land in the context
   as a system reminder: UserPromptSubmit next to the prompt, SessionStart before the first one.
@@ -494,7 +519,8 @@ Implemented (k6, `src/loadguard-hook.c`, `hooks/hooks.json`; tests
 - **Synchronous.** Async hooks are not discarded according to the docs: their
   `additionalContext` arrives "on the next conversation turn", and `-p` kills
   them on exit — too late or not at all for SessionStart. Synchronous costs
-  ~0.6 ms; Claude's first answer waits for the SessionStart hooks anyway.
+  one start of the hook line (C hook: ~0.6 ms; today → Language and build);
+  Claude's first answer waits for the SessionStart hooks anyway.
   Timeout 5 s like PreToolUse (default on UserPromptSubmit: 30 s; a
   timeout discards the output, the prompt goes through without a line).
 - **Confirmed live** (2026-09-26, `claude -p --plugin-dir` with Haiku,
@@ -504,9 +530,9 @@ Implemented (k6, `src/loadguard-hook.c`, `hooks/hooks.json`; tests
   that as a failed tool call `PreToolUse:Bash hook error: <reason>`
   (`is_error`) and reports the reason correctly. Cost $0.02.
 - **Never exit 2:** on UserPromptSubmit exit 2 blocks the prompt and erases
-  it. Every path ends with exit 0; test: production binary directly and via
-  the launcher, valid, broken, empty and oversized payloads, three
-  environments.
+  it. Every path ends with exit 0; tests: "fail open and silent" in
+  `ts/test/hook.test.ts` (valid, broken, empty and oversized payloads) and
+  every hook line through the starter in `ts/test/wiring.test.ts`.
 - **The line**, English, one line, at most 216 characters (100 % against
   limits of 100 %), facts instead of instructions — the docs warn that text
   phrased as a system instruction can trigger the prompt-injection defense:
@@ -515,7 +541,7 @@ Implemented (k6, `src/loadguard-hook.c`, `hooks/hooks.json`; tests
   > 90%). Heavy commands refused until it eases: prove, make test, builds, new
   > claude -p/--bg. Light commands still run; see `loadguard status`.
 
-  `pressure_figures()` formats the numbers, as in the deny reason (where
+  `pressureFigures()` formats the numbers, as in the deny reason (where
   zram follows). **No test run as advice**, not even a small one — for the same reason
   as in the deny reason under pressure (k4 above): every run pulls memory, and a
   command the classifier lets through (a first draft named `perl
@@ -525,77 +551,75 @@ Implemented (k6, `src/loadguard-hook.c`, `hooks/hooks.json`; tests
   simplicity over a few tokens in a rare state.
 - **`LOADGUARD_THROTTLE=0` also switches off the line:** without refusing it would
   be wrong. One switch for "refuse nothing, report nothing".
-- **Report modes:** no new field. `--report` has `throttle` and
+- **Report modes:** no new field. The status report has `throttle` and
   `pressured`; the line appears exactly when both are `true` (test
   `test_same_pressure_as_the_hook`, including the same numbers as in the deny reason).
-- **Cost** (reuben, 1500 runs each alternating against HEAD, `nice`):
+- **Cost, C hook** (history; reuben, 1500 runs each alternating against HEAD, `nice`):
   PreToolUse light 0.559 → 0.555 ms, heavy 4.139 → 4.130 ms median —
   unchanged. UserPromptSubmit quiet 0.61 ms, SessionStart 0.68 ms, with
   a line (limits forced via env) 0.60 ms.
-- **First session after installation:** the binary is built async; until
-  then the launcher outputs nothing — no line, fail-open like PreToolUse.
+- **First session after installation:** the async SessionStart hook installs
+  Bun; until it is done the hot hooks skip (`run-ready`) — no line, fail-open
+  like PreToolUse. On agent-lab that took 3.7 s (k25).
 
 ### CLI
 
 `bin/loadguard`: `status` (PSI, slots, who holds them), `doctor`
 (cgroup delegation, busctl, thresholds), `explain '<cmd>'` (how the
-hook would decide). The hook entry point is `hooks/loadguard` since k8.
+hook would decide).
 
-Implemented (k5, `bin/loadguard`, `lib/loadguard/cli.py`; tests
-`t/test_cli.py`, `t/test_throttle.py` `Report`):
+Implemented (k5; today `bin/loadguard` → `dist/cli.js`, `ts/commands.ts`,
+`ts/report.ts`; tests `ts/test/cli.test.ts`, "report modes" in
+`ts/test/decide.test.ts`, the goldens `Report`, `CliStatus`, `CliExplain`,
+`CliDoctor`, `CliCommandLine`):
 
-- **The decision exists once, in the C binary.** It has two report modes,
-  one JSON line on stdout each, read-only: `loadguard-hook --report`
-  (limits, memory PSI full/some, swap, zram, slots with holders,
-  `refuse_heavy`; reads no stdin) and `loadguard-hook --explain`
-  (hook payload on stdin; `decision`, `reason` verbatim, plus what was
-  measured). Both call `objection()` and `no_room()`, the functions of the
-  hook path; a `struct verdict` records how far they got. The
-  CLI only formats: it classifies no command, scans no `/proc` and
+- **The decision exists once.** Two reports, one JSON line each, read-only,
+  in `ts/report.ts`: `reportStatus()` (limits, memory PSI full/some, swap,
+  zram, slots with holders, `refuse_heavy`) and `reportExplain()` (a hook
+  payload; `decision`, `reason` verbatim, plus what was measured). Both call
+  `objection()` and `noRoom()`, the functions of the
+  hook path; a `Verdict` records how far they got. The
+  CLI calls them in its own process and only formats: it classifies no
+  command, scans no `/proc` and
   compares no value with a limit. Test `test_explain_is_the_hook`:
   4 roots × 5 environments × 8 commands, decision and reason as `decide`,
-  byte for byte.
-- **Hook mode unchanged:** every call other than exactly `--report` or
-  `--explain` is the hook as before; `hooks/loadguard` starts without
-  arguments. Measured (1500 calls each, alternating against HEAD, `nice`):
-  light 0.609 → 0.605 ms, heavy with scan 4.002 → 4.003 ms median.
-- **No root in the production binary:** `report ROOT`/`explain ROOT` exist
+  byte for byte. (Until k30 the reports were the modes `--report` and
+  `--explain` of the C binary, and the CLI a Python script that ran it.)
+- **The hook entry has no modes:** `dist/hook.js` takes the host and nothing
+  else.
+- **No root in the entries:** `report ROOT`/`explain ROOT` exist
   only in the test driver; that is how the formatting is tested on fixtures.
 - **Invalid env values:** the report names set variables that change
-  nothing (`ignored`) — limits that `env_int` rejects (the same check as
+  nothing (`ignored`) — limits that `envInt()` rejects (the same check as
   the hook), and `LOADGUARD_THROTTLE` ≠ `0`. The stage 1 variables are checked by
-  `doctor` with `confine.env_int`.
+  `doctor` with the confinement's own `envInt()` (`ts/scope.ts`).
 - **`status` does not scan under pressure**, like the hook: the slot line says
   that nothing was read and why (reading cmdline can wait for swap);
-  pressure alone refuses. That keeps `status` fast during thrash. In addition the
-  CLI waits at most 10 s for the binary and after that not for it to finish — a
-  reader waiting for swap does not die immediately.
-- **Which binary:** `$CLAUDE_PLUGIN_DATA` if set — according to the
-  plugins reference, hooks get it, the Bash tool does not. Otherwise, for an
-  installed copy (`<plugins>/cache/<marketplace>/<plugin>/<version>/`),
-  its data directory `<plugins>/data/<id>`, id `<plugin>@<marketplace>`
-  with everything outside `[A-Za-z0-9_-]` as `-` (reuben: `loadguard-getty`). In the
-  checkout `build/` (make), without a build the data directory of a
-  `--plugin-dir` session (`loadguard@inline` → `loadguard-inline`). No glob
-  `loadguard-*`: on reuben `loadguard-getty` and `loadguard-inline` sit
-  side by side, with binaries of different versions. Without a binary
-  `status`/`explain` say clearly: pass-through, nothing is refused. A binary
-  without report mode (older sources) → a hint, exit 1. The CLI never builds;
-  `doctor` names the command.
+  pressure alone refuses. That keeps `status` fast during thrash.
+- **Which code:** `bin/loadguard` is an sh wrapper,
+  `getty-bun.sh run dist/cli.js "$@"`: the bundles of its own plugin root on
+  the Bun slot the hooks use; the last line of `status` names the bundle.
+  `run`, not `run-ready`: a CLI started by hand may install Bun (one
+  download), and when the starter cannot, it says why (`getty-bun: …`,
+  exit 1). Arguments are positional (`forget all`, `help`; `explain` without
+  a command reads it from stdin, the way to pass one that starts with `-`).
+  (The Python CLI had to find the built hook binary in the plugin's data
+  directory; there is none any more.)
 - **`bin/` is on the Bash tool's PATH** while the plugin is active
   (plugins reference, checked 2026-09-26): the model can call `loadguard status`
   itself. Output is therefore short, `label: value`, ASCII only.
 - **`doctor`** checks stage 1 the way `confine()` sees it (`cgroup`,
-  `user_bus`, `find_busctl`, `delegated`, `lingering`, `limits`;
-  `user_bus`/`find_busctl`/`disabled` pulled out of `confine()` for that),
-  plus whether this session sits in a `loadguard-*.scope`; stage 2/3: binary
-  present, current (`build.current`: stamp against the sources next to the CLI),
-  compiler, report mode, limits. Exit 1 on every FAIL: prerequisite missing,
-  binary missing/stale/without report, session not confined although it
-  could be, ignored env values. Deliberately switched off (`=0`) is not an error.
+  `userBus`, `findBusctl`, `delegated`, `lingering`, `limits`),
+  plus whether this session sits in a `loadguard-*.scope`; stage 2/3: the
+  limits; learning: the list and this session's watcher; runtime: the Bun it
+  runs on against the pin, and the getty-bun slot as the starter would find it
+  (`ts/slot.ts`, read-only: ready, missing, mismatch). Exit 1 on every FAIL:
+  prerequisite missing, a slot that does not match the pin, session not
+  confined although it could be, no watcher in a confined session, ignored env
+  values. Deliberately switched off (`=0`) is not an error.
   The card named `systemd-run` — since k3 it is `busctl`.
-- **Cost of the CLI** (reuben): `status`/`explain` ~47 ms, `doctor` ~80 ms,
-  almost all Python startup. The binary alone: `--report` ~4 ms with scan.
+- **Cost of the CLI:** not measured on Bun. (Python CLI, reuben: `status`/
+  `explain` ~47 ms, `doctor` ~80 ms, almost all interpreter startup.)
 
 ### Codex (k11)
 
@@ -603,36 +627,37 @@ The same plugin for Codex (`codex-cli 0.153.4` on reuben), checked against
 the sources `rust-v0.153.4` (codex-rs, paths below relative to it). Getty
 2026-09-26: if Codex causes real problems, it stays out.
 
-Implemented (k11, `.codex-plugin/plugin.json`, `lib/loadguard/confine.py`,
-`src/loadguard-hook.c`; tests `t/test_hook_passthrough.py` `CodexRuns`,
-`PluginWiring`, `t/test_confine.py`, `t/test_throttle.py`
-`CodexPayloads`, fixtures `t/fixtures/codex/`,
+Implemented (k11; today `.codex-plugin/plugin.json`, `hooks/codex-hooks.json`,
+`ts/host.ts`, `ts/scope.ts`, `ts/classify.ts`; tests `ts/test/wiring.test.ts`,
+`ts/test/hook.test.ts`, `ts/test/fixtures.test.ts`, the goldens `CodexPayloads`,
+`HookEntry`, `FindSession`; fixtures `t/fixtures/codex/`,
 `t/fixtures/procs/codex-*.json`):
 
-- **One `hooks/hooks.json` for both**, as in `~/dev/briefing`.
+- **A hook file of its own**, `hooks/codex-hooks.json` (since k23; before that
+  one `hooks/hooks.json` served both hosts, the host guessed from the payload).
   `.codex-plugin/plugin.json` has the same fields as
-  `.claude-plugin/plugin.json` plus `version` and `hooks: "./hooks/hooks.json"`,
+  `.claude-plugin/plugin.json` plus `version` and
+  `hooks: "./hooks/codex-hooks.json"`,
   no skills; a test requires every shared field to be equal. The version lives
   in the Codex manifest only; the Claude Code manifest carries none, so Claude
-  Code takes the version from the commit. Codex reads the file with
+  Code takes the version from the commit. The file is Claude Code's with
+  `${PLUGIN_ROOT}`, the host argument `codex` and `"commandWindows": "exit 0"`
+  (a test holds the two together). Codex reads it with
   `deny_unknown_fields` only at the top level (`description`, `hooks`;
-  `config/src/hook_config.rs:10-17`), a handler ignores unknown fields —
-  including Claude Code's `args` (161-185). The timeout default would be 600 s
-  (`hooks/src/engine/discovery.rs:762`); we set 5/10.
+  `config/src/hook_config.rs:10-17`), a handler ignores unknown fields
+  (161-185). The timeout default would be 600 s
+  (`hooks/src/engine/discovery.rs:762`); we set 5 on the hot hooks and 600 on
+  the one that installs Bun.
 - **How Codex starts a hook:** `${PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_ROOT}`,
   `${PLUGIN_DATA}`, `${CLAUDE_PLUGIN_DATA}` are substituted in the command text
   and set in the environment (`discovery.rs:262-270, 566-568`), then
   `<session shell> -c <command>` (`core/src/session/mod.rs:4666`,
   `hooks/src/engine/command_runner.rs:390-426`), environment = that of codex
-  itself (`hooks/src/registry.rs:77`). Without `args` all three
-  entries find the data directory via `$CLAUDE_PLUGIN_DATA`; `CodexRuns`
-  starts every entry exactly that way. Hooks do not run in the sandbox (started by
+  itself (`hooks/src/registry.rs:77`). loadguard's lines name
+  `${PLUGIN_ROOT}` only; the wiring test starts every line exactly that way.
+  Hooks do not run in the sandbox (started by
   codex itself, own process group, `command_runner.rs:216-242`)
   — busctl reaches the user bus.
-  Data directory `~/.codex/plugins/data/<plugin>-<marketplace>`
-  (`core-plugins/src/store.rs:141`) = the same name as with Claude Code
-  (`loadguard-getty`): `bin/loadguard` finds the binary via the
-  installation path.
 - **Events:** SessionStart arrives on the first turn, before
   UserPromptSubmit (`core/src/session/turn.rs:264-268`); spawned
   subagents get SubagentStart instead of SessionStart
@@ -649,8 +674,8 @@ Implemented (k11, `.codex-plugin/plugin.json`, `lib/loadguard/confine.py`,
   every root, environment and command the same bytes as with the
   Claude Code payload, deny as well as context line.
 - **Confinement:** the session process is the nearest ancestor with `comm` or
-  `argv[0]` `claude` **or `codex`** (`session_name()`,
-  `find_session()`; npm start: node → `vendor/<triple>/bin/codex`, that one
+  `argv[0]` `claude` **or `codex`** (`sessionName()`,
+  `findSession()`; npm start: node → `vendor/<triple>/bin/codex`, that one
   counts). Name, slice and idempotence as before; the unit description
   names the harness (`loadguard: codex session <id>`), the status word is
   `no-session`, the CLI says "not run from a Claude Code or Codex session".
@@ -679,7 +704,7 @@ Implemented (k11, `.codex-plugin/plugin.json`, `lib/loadguard/confine.py`,
   (`codex --help`) are, like `claude -p`/`--bg`, a new headless session:
   heavy at start, no slot. The word is searched for anywhere after
   `codex`, like `-p` with claude — Codex takes global options before the
-  subcommand (`codex -m o3 exec …`). The kind is now called `K_AGENT`; its advice
+  subcommand (`codex -m o3 exec …`). The kind is now called `Kind.AGENT`; its advice
   names both: "Do not start new `claude -p`/`claude --bg` or `codex exec`
   sessions now; do the work in this one." The context line stays: at
   216 characters it sits exactly at its limit (`test_line_stays_short`),
@@ -699,7 +724,7 @@ Implemented (k11, `.codex-plugin/plugin.json`, `lib/loadguard/confine.py`,
 - **Cosmetics, left alone (until k14):** Codex appends `. Command: <cmd>` to the reason
   (`core/src/hook_runtime.rs:229-234`); our reason ends with `.`, the
   model reads `run..`. Changing that would mean changing Claude Code's bytes or detecting the
-  harness — not trivial enough. Since k14 the hook detects the
+  harness — not trivial enough. Since k14 the reason is spelled per
   harness (below).
 - **Limits:** Codex does not put a plugin's `bin/` on the shell's PATH
   (only package and zsh paths, `core/src/tools/runtimes/mod.rs:118-144`)
@@ -708,10 +733,10 @@ Implemented (k11, `.codex-plugin/plugin.json`, `lib/loadguard/confine.py`,
   In the sandbox `/proc` is that of its own
   PID namespace (`--proc /proc`): `status`/`explain` from there see only their
   own processes; call them from the terminal. Hooks run only after the
-  trust prompt, per handler, and a changed hooks.json requires new
+  trust prompt, per handler, and a changed hook file requires new
   trust (`discovery.rs:676-725, 794-812`); `codex exec` cannot
   grant it.
-- **Confirmed live (2026-09-27)** with Getty: codex-cli 0.153.4, loadguard
+- **Confirmed live (2026-09-27, the C hook)** with Getty: codex-cli 0.153.4, loadguard
   0.2.0 from the marketplace `getty-dev`, `LOADGUARD_PSI_FULL=1
   LOADGUARD_SWAP_USED=1`, so that the quiet state counts as pressure — without load.
   Evidence in the session's rollout
@@ -721,7 +746,7 @@ Implemented (k11, `.codex-plugin/plugin.json`, `lib/loadguard/confine.py`,
   - First prompt right after installation: no context line
     (SessionStart and UserPromptSubmit 02:13:04, binary only built at 02:13:07),
     no watcher in this session (confine ran before the build)
-    — as described for the first session (learned list, stage 4).
+    — the first-session gap of the C hook, which was built on the spot.
     PreToolUse already took effect at 02:13:09.
   - Second prompt: the context line arrives as a developer message;
     `git status` runs, `make test` and `codex exec` are refused, the
@@ -746,27 +771,37 @@ Implemented (k11, `.codex-plugin/plugin.json`, `lib/loadguard/confine.py`,
 
 ### Implemented (k14): Codex stragglers
 
-`src/loadguard-hook.c` (`CODEX_HEADLESS`, `advice()`, `from_codex()`,
-`objection()`, `situation()`); tests `t/test_throttle.py` `CodexPayloads`
-(reworked), `Decide`, `Slots`, `Matcher`, `t/test_learn.py` `Hook`.
+Today `CODEX_HEADLESS` in `ts/classify.ts`, `advice()`, `objection()`,
+`situation()` in `ts/decide.ts`, the host from `ts/host.ts`; tests "Codex (k14)"
+in `ts/test/decide.test.ts`, `ts/test/hook.test.ts`, the goldens
+`CodexPayloads`, `Decide`, `Slots`, `Matcher`, `LearnedHook`.
 Sources: codex-rs `rust-v0.153.4`.
 
 - **`codex review` is heavy** like `codex exec`: it is `exec` with a
   review task in its own process (`cli/src/main.rs:136-141, 1160-1174`:
   `ExecCli` with `ExecCommand::Review`, `codex_exec::run_main`), without an alias.
-  `K_AGENT`, holds no slot; the word is searched for like `exec` anywhere
+  `Kind.AGENT`, holds no slot; the word is searched for like `exec` anywhere
   after `codex`. The advice names it too: "Do not start new `claude -p`/`claude
   --bg` or `codex exec`/`codex review` sessions now; do the work in this
   one." The context line still names only `claude -p/--bg` (216 characters).
-- **Detect the harness, Claude Code's bytes unchanged.** Under Codex
+- **Spelled per harness, Claude Code's bytes unchanged.** Under Codex
   (a) the reason ends without a final period — Codex appends `. Command: <cmd>`
   (`core/src/hook_runtime.rs:229-234`), the model read `run..` live —, and
   (b) the context line lacks "; see `loadguard status`": no plugin `bin/`
   on the PATH, in the sandbox `/proc` shows only the sandbox. The decision
-  and everything else stay the same; `--explain` writes the reason as the
-  hook does for the same payload.
-- **Signal** (`from_codex()`, no file access: a key lookup in the
-  already parsed payload, on SessionStart two `getenv`):
+  and everything else stay the same.
+- **Which harness: the hook line says so** (since k20/k23): `dist/hook.js
+  claude-code|codex`, one hook file per host, the SDK codec chosen by that
+  argument (`ts/host.ts`). Nothing is guessed any more; a payload that looks
+  like the other host's changes nothing ("the host is the argument, never the
+  payload or the environment" in `ts/test/hook.test.ts`). What remains of
+  the guess is `fromCodex()` in `ts/decide.ts`, used only by the test driver's
+  `decide ROOT` and by `reportExplain()`: `loadguard explain` builds a
+  Claude Code payload and so always shows Claude Code's spelling.
+- **Until k20: the signal** (`from_codex()` in the C hook, with one hook file
+  for both hosts; no file access: a key lookup in the already parsed payload,
+  on SessionStart two `getenv`). History, but the facts about the payloads
+  hold:
   - PreToolUse, UserPromptSubmit: `turn_id` as a string in the payload. Codex
     sets it on all turn-scoped inputs as a required field ("Codex
     extension", `hooks/src/schema.rs:280-281, 569-570`, test
@@ -782,27 +817,26 @@ Sources: codex-rs `rust-v0.153.4`.
     (`protocol/src/shell_environment.rs:14-50`); Claude Code exports
     `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA`
     (hooks docs), no `PLUGIN_ROOT`. Under Codex loadguard only runs as a
-    plugin (otherwise the launcher finds no `$CLAUDE_PLUGIN_DATA`), so the signal
-    is never missing there. Equality rather than mere presence: Claude Code's
+    plugin, so the signal
+    was never missing there. Equality rather than mere presence: Claude Code's
     hooks inherit Claude's environment, and a `PLUGIN_ROOT` of another tool
     in it does not count.
   - Rejected: `transcript_path` (`~/.codex/sessions/…/rollout-*`, may be
     `null`, depends on `CODEX_HOME`), the UUIDv7 of the `session_id`,
     `model` names — conventions, not promises; `CODEX_THREAD_ID` is inherited by
     every shell from Codex, including a `claude` started in it.
-  - Without the signal Claude Code's form applies, as until k14. A false match
-    costs a period or the hint, never a decision.
-  - **Risk:** Claude Code already knows `turn_id` (input of
-    MessageDisplay, hooks docs 2026-09-27). If its PreToolUse gets
-    one too, Claude Code's reason loses the period — then switch to the
-    environment signal for all events.
+  - Without the signal Claude Code's form applied. A false match
+    cost a period or the hint, never a decision.
+  - The risk named then — Claude Code already knows `turn_id` (input of
+    MessageDisplay, hooks docs 2026-09-27); had its PreToolUse got one too,
+    its reason would have lost the period — is gone with the host argument.
 - **Limits, documented instead of built** (Getty: the exact text, no
   reconstruction from argv): a single command cannot be learned under Codex
   (bash `exec`, k15); one learned under Claude Code is refused under
   Codex on entry, but holds no slot while running (learned list,
   limits); Claude Code's zsh wrapper stays unrecorded, zsh is missing on
   reuben.
-- **Cost** (reuben, 313 processes, 1500 light and 500 heavy runs each,
+- **Cost, C hook** (history; reuben, 313 processes, 1500 light and 500 heavy runs each,
   all four cases interleaved per pass, HEAD and new alternating,
   `nice`, process start included; median/p90 in ms): light Claude
   0.502/0.650 → 0.501/0.660, light Codex 0.504/0.657 → 0.504/0.651; heavy
@@ -812,7 +846,7 @@ Sources: codex-rs `rust-v0.153.4`.
   light commands of the tests, synthetic and recorded
   Claude payload, both context events, three roots, five environments
   including Claude Code's, `decide` and `explain`): differences only for
-  `K_AGENT` commands (advice) and for `codex review` (newly heavy).
+  `Kind.AGENT` commands (advice) and for `codex review` (newly heavy).
 
 ## Non-goals
 
@@ -832,50 +866,144 @@ conservative for 8 GB / 4 cores.
 ## Delivery
 
 A repo of its own, later an entry in `~/dev/marketplace` (`Getty/marketplace`), like
-`briefing`. Hook runtime normally < 30 ms (it runs before **every** Bash call
-of all sessions).
+`briefing`. The hook runs before **every** Bash call of all sessions; its release
+limit is a median of 25 ms warm and 1 s for a cold first call (below).
 
-### Language and build (decided 2026-09-26)
+### Language and build (decided 2026-11-27, replaces 2026-09-26)
 
-Measured (k1): a Python hook costs 183 ms median on reuben, p90 346 ms — almost
-all interpreter startup. Hence:
+Everything is **TypeScript on one pinned Bun**, started through the getty-bun
+starter of `agent-bun-runtime`. Nothing is compiled, built or installed by a package
+manager on the user's machine; the plugin ships its bundles.
 
-- **Hook path in C** (read payload, measure `/proc`, wrap, decide). JSON
-  via **vendored cJSON** (`vendor/cJSON/`, v1.7.19, MIT) — no hand-rolled parsing, no
-  `-dev` packages on the target host, only a C compiler.
-- **CLI (`status`/`doctor`/`explain`) and tests stay Python** (stdlib). `explain`
-  calls the binary so that the decision logic exists exactly once.
-  `lib/loadguard/snapshot.py` (k2) stays for CLI and tests.
-- **Build on first run** on the target host. As long as there is no binary (no
-  compiler, build still running, build failed): **fail-open pass-through**.
-  The build must never block a Bash call.
+- **Pin:** `package.json` → `gettyBun` (`contractVersion` 1, `bunVersion` 1.4.5,
+  `platforms: ["linux"]`). `bootstrap/getty-bun.sh` and `getty-bun.ps1` are byte
+  copies of the `getty-bun-install` render of agent-bun-runtime v0.2.0 and carry the
+  same pin with the archives' checksums; a test compares copy and render, another
+  the pin block with `package.json`. They are never edited by hand.
+- **The starter is the only installer.** `run <entry>` installs the pinned Bun if
+  it is missing — one verified download (about 40 MB, 103 MB unpacked for
+  linux-x64) into `~/.getty/runtimes/bun/<version>/<target>/` (`GETTY_HOME`
+  moves it), shared by every plugin of the user that pins the same version, under
+  a lock — and then runs `<slot>/bin/bun --no-install --config=<empty file>
+  --no-env-file <root>/<entry>`: the project's `bunfig.toml`, `.env` files and
+  Bun variables never reach an entry. `run-ready` does the same but exits 0
+  without installing when the slot is not there.
+- **Entries:** `dist/hook.js` (PreToolUse on Bash, UserPromptSubmit, the
+  SessionStart status line), `dist/confine.js` (async SessionStart: stage 1, then
+  the watcher), `dist/watch.js`, `dist/cli.js` (behind `bin/loadguard`),
+  `dist/latency.js` (behind `ts/latency.sh`), `dist/driver.js` (tests only).
+  Built with `bun build --target=bun` from `ts/`, the SDK
+  `@getty/agent-bun-runtime` 0.2.0 (exact pin, a dev dependency) bundled in.
+  **`dist/` is committed** and `make test` fails when it differs from a fresh
+  build: a plugin directory is a checkout, and what runs must be what was
+  reviewed.
+- **The hook on the SDK:** `main()` with the codec of the host named in the hook
+  line (`claude-code`, `codex`) reads stdin and writes the host's JSON; loadguard's
+  handler returns an effect (deny, context line, nothing). `onFailure: "silent"`.
+- **What the user's machine needs:** `sh`; for the one installation `curl` or
+  `wget`, `unzip`, `sha256sum` or `shasum`, `flock`, `mktemp`; for stage 1 as
+  before `busctl` and a systemd user manager with the memory controller delegated,
+  and linger. No C compiler and no Python any more.
 
-Implemented (k8):
+Getty's decisions (2026-11-27, L1–L6 of the port plan):
 
-- **Build location `${CLAUDE_PLUGIN_DATA}/bin/loadguard-hook`** — according to the
-  plugins reference `~/.claude/plugins/data/<id>/`, survives plugin updates;
-  `${CLAUDE_PLUGIN_ROOT}` changes with every version. Stale means:
-  the stamp next to the binary (SHA-256 over sources, flags, compiler path/size/
-  mtime) no longer matches — an update with changed sources rebuilds, merely
-  copied files with a new mtime do not.
-- **SessionStart** (`hooks/loadguard-build`, `async`) forks a detached child
-  (own session, stdio to `/dev/null`, `nice 10`) that builds atomically under `flock`
-  (temp + rename, 120 s timeout). Without a compiler nothing; build failed →
-  old binary gone → pass-through. Detached because `claude -p` kills async hooks on
-  exit — otherwise purely headless sessions would never finish building.
-- **PreToolUse** starts the sh launcher `hooks/loadguard` in exec form
-  (`args: ["${CLAUDE_PLUGIN_DATA}"]`): binary present → `exec`, otherwise `exit 0`.
-  Registering the binary directly would save ~2 ms, but until the first build (and
-  without a compiler forever) it would show a visible hook error message
-  (exit 127) on every Bash call.
-- **The Python hook is deleted**: without a binary, pass-through is exactly
-  `exit 0`; that needs no interpreter for 83–183 ms.
-- **Windows: silently off** (windows-developer k6). Claude Code does not start
-  a script without an extension there (ENOENT); there is no platform switch for hooks.
-  An exec form without an extension, however, starts
-  `<command>.exe` on Windows. Next to each of the three scripts there is therefore a copy of
-  `winlaunch` (`winlaunch/`, reproducibly built with zig, rebuilt and compared
-  in CI). It reads `# winlaunch:` lines from the script
-  next to it; loadguard's scripts have none, so every hook ends with exit 0
-  and no output. For that, `loadguard-confine` also runs in exec form
-  (`args: []`); Codex ignores `args` and sees the same command text.
+- **L1, fail-open stays silent.** The SDK of 0.1.0 ended every unreadable payload
+  with exit 1 and a line — a visible hook error on every Bash call, should a host
+  ever change its format. 0.2.0 brought `onFailure: "silent"`: exit 0, stdout
+  empty, one line on stderr. Never `"open"` (exit 1) and never `"closed"`
+  (exit 2: blocks the call, erases the prompt on UserPromptSubmit).
+- **L2, timeouts and where Bun is installed.** The contract wants every hook
+  that can install to have a timeout above the lock wait (300 s) plus one
+  download: 600 s. A PreToolUse hook that may wait minutes for a download is
+  not acceptable, and one the host kills after 5 s in the middle of it leaves
+  half an installation. So: **the async SessionStart hook installs** (`run
+  dist/confine.js`, 600 s, no session waits for it), and **the hot hooks never
+  do** (`run-ready dist/hook.js`, 5 s, a timed-out hook passes the command). Until
+  the first installation is done loadguard lets everything through. The hot
+  lines end in `|| exit 0`: the starter exits 1 for its own failures, and `sh`
+  cannot open a starter file that is gone (dash: exit 2) — a session that
+  outlives its plugin directory would otherwise have every Bash call blocked.
+- **L3, the cost is a release gate.** The release waits for a measurement on
+  reuben: PreToolUse line **median ≤ 25 ms warm, one cold first call ≤ 1 s**
+  (`sh ts/latency.sh`, k25; `cold` after a page cache drop, which the script
+  never does on its own). Not measured yet; the figures so far are below.
+- **L4, Linux only.** `gettyBun.platforms` (0.2.0) makes the starter exit 0 on any
+  other system, before it looks for a Bun: nothing is downloaded on macOS just to
+  answer "no decision". Codex gets `"commandWindows": "exit 0"`. Claude Code has no
+  per-OS field and runs the same `sh` line everywhere; under Git Bash the sh
+  starter hands over to `getty-bun.ps1`, which exits 0 for the same reason (read
+  in the starters, not run on Windows). loadguard's release does not wait for
+  the provider's macOS and Windows support.
+- **L5, one language: tests in `bun:test`**, and why there are goldens. During the
+  port the Python suite ran as the oracle: every call went to the C driver, the C
+  hook or the Python module and to its TypeScript counterpart, and the answers
+  had to be equal, byte for byte. Before C and Python were deleted (k30) the
+  last green run was recorded: `t/golden/`, 2388 calls in 25 classes with their
+  fixture trees, replayed by `ts/test/golden.test.ts` against `dist/`. That is the
+  evidence that the decision logic did not change with the language, and it stays
+  the regression net. The oracle is gone, so the files are not regenerated: a
+  deliberate change of behaviour edits the affected lines by hand and says so.
+  The differences the port did make are named in `t/golden/README.md` (the
+  trailing line feed of the hook's JSON, payloads the SDK refuses, the CLI's
+  positional arguments and its runtime section in `doctor`).
+- **L6, live check in temp homes** (k25, 2026-12-01, agent-lab; nothing was
+  installed into a real `~/.claude` or `~/.codex`). Claude Code 2.1.333,
+  `claude -p --plugin-dir`: without a slot every hot hook exits 0 in silence and
+  the command runs; the first SessionStart installed Bun in 3.7 s while four hot
+  hooks passed; afterwards the session sat in its scope with the watcher; the deny
+  and the context line with the SDK's trailing line feed are accepted and reach
+  the model. Codex 0.148.0, own `CODEX_HOME`: the same, with two reservations —
+  the model side was a local stand-in (no API credits), and the hooks ran only
+  with `codex exec --dangerously-bypass-hook-trust`, because `codex exec` skips
+  untrusted hooks without a word.
+
+Cost. agent-lab, 8 cores, calm; medians in ms, process start included.
+
+| What | Median | p90 | Source |
+|---|---|---|---|
+| C hook behind its sh launcher (until k30) | 1.3 | 1.4 | plan, P2, N=20 |
+| a probe bundle directly on Bun | 10.4 | 10.7 | plan, P2 |
+| the same through the starter of 0.1.0 | 39.1 | 41.5 | plan, P2 |
+| **hook line, light command** (0.2.0) | **24.0** | 25.0 | k25, N=30, 399 processes |
+| **hook line, heavy command, with the slot scan** | **35.1** | 36.6 | k25 |
+| `dist/hook.js` directly on Bun, light | 16.1 | 17.0 | k25 |
+| `sh` plus starter (light minus bundle) | 7.9 | | k25 |
+
+- Of the 39 ms through the first starter about 26 went into its AVX2 detection,
+  a `read` loop in dash over `/proc/cpuinfo` on every call; 0.2.0 fixed that.
+- Peak RSS (plan, P2): the C hook about 1 MB, the bundle on Bun about 20 MB, through
+  the starter about 28 MB. A Bun idling on a 2 s tick, as the watcher does: 16 MB
+  resident, of which 1.9 MB anonymous, the rest the shared executable.
+- The light path sits at the limit and the heavy path over it, on a faster
+  machine than reuben; `ts/latency.sh` holds every hook-line series against the
+  warm limit (the script's choice, not decided). Under memory pressure the Bun
+  binary may first have to be read back in, exactly when the guard counts — hence
+  the cold limit. Bringing the entry's startup down is k31.
+- The bundles carry `// @bun` and need no transpiling: nothing is written into
+  the home directory at run time (plan, P6; the starter also sets
+  `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`).
+
+Development: `make` rebuilds `dist/`; `make test` is the whole gate — `tsc`, the
+`bun:test` suite in a `TMPDIR` that must be empty afterwards (k28), `dist/` against a
+fresh build. It runs on the pinned Bun only (`make test BUN=/path/to/bun`). A dev
+run never writes the real `~/.bun` or `~/.getty`: `HOME`, `BUN_INSTALL`,
+`BUN_INSTALL_CACHE_DIR`, `XDG_CACHE_HOME` and `GETTY_HOME` point at temp
+directories. `bunfig.toml` (`[run] bun = true`, so that `tsc` needs no Node) is
+for development only; the starter's empty `--config` keeps it from every hook.
+
+#### History: C and Python (2026-09-26 until k30, 2026-12-01)
+
+Measured in k1: a Python hook cost 183 ms median on reuben, p90 346 ms, almost
+all interpreter startup. So the hook path was written in C, JSON through a
+vendored cJSON, and built on the user's machine at the first session start
+(k8: `cc` or `gcc`, into the plugin's data directory, detached, under a lock,
+stale by a stamp over the sources); an sh launcher started the binary and
+exited 0 as long as there was none. The CLI, the confinement hook and the tests
+stayed Python (stdlib). On Windows, where Claude Code cannot start a script
+without an extension, a small launcher executable beside each hook script made
+every hook end in silence. That stack cost 0.5 ms per light call and 3.6–5.7 ms
+per heavy one on reuben, and it needed a C compiler and Python 3 on every
+user's machine, a build step in the first session, a binary kept beside the
+plugin and a compiled Windows helper in the repository. The port to Bun trades
+those milliseconds for one language, no build at the user's and a runtime that
+is installed once, verified, and shared.

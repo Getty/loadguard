@@ -3,7 +3,7 @@
 **Recorded** payloads are verbatim stdin of the hook, captured 2026-09-26 (k7) in
 one isolated session with Claude Code 2.1.283:
 `claude -p … --plugin-dir ~/dev/loadguard --model haiku` with a temporary
-recorder in `hooks/loadguard` (reverted), cwd in a scratch directory. `session_id`,
+recorder in the hook script of the time (reverted), cwd in a scratch directory. `session_id`,
 `transcript_path` and `cwd` point at that throwaway session (no transcript was
 kept). The payloads carry no prompt content.
 
@@ -57,11 +57,13 @@ Getty's hook trust). Values: UUIDv7 ids and a rollout path in the shape of
 
 The hook reads the same fields as in Claude Code's (`hook_event_name`,
 `tool_name`, `tool_input.command`, `session_id` for confine); the tests
-swap the command. Since k14 also `turn_id`: a string there marks a
-PreToolUse or UserPromptSubmit payload as Codex's, which gets the reason
-without its final period and the context line without the pointer to
-`loadguard status`. `session-start.json` has no `turn_id` (nor has the
-struct); the tests give it the environment Codex gives a plugin's hooks,
+swap the command. Codex gets the reason without its final period and the
+context line without the pointer to `loadguard status` (k14). The entries
+know the host from their argument (`dist/hook.js codex`). The test driver's
+`decide ROOT`, through which the goldens were recorded, still tells it from
+the payload: a string `turn_id` marks a PreToolUse or UserPromptSubmit
+payload as Codex's; `session-start.json` has no `turn_id` (nor has the
+struct), so the goldens give it the environment Codex gives a plugin's hooks,
 `PLUGIN_ROOT` = `CLAUDE_PLUGIN_ROOT` (`host_env.codex` in
 `t/golden/manifest.json`).
 
@@ -190,7 +192,7 @@ MCP server run as `python3 -I -c …`; the spec keeps an npm one there.
 | 7200 | `codex-linux-san` | `~/.codex/tmp/arg0/codex-arg0XXXXXX/codex-linux-sandbox --sandbox-policy-cwd … --command-cwd … --permission-profile <json> -- /bin/bash -c <script>` | `sandboxing/src/manager.rs:414-443, 731-737`, `sandboxing/src/landlock.rs:23-58`, `arg0/src/lib.rs:355-425` (a symlink to codex; comm is cut to 15 bytes) |
 | 7201 | `3` | `bwrap --as-pid-1 --new-session --die-with-parent <mounts> --unshare-user --unshare-pid --unshare-ipc --unshare-net --proc /proc --chdir … --cap-drop ALL --argv0 codex-linux-sandbox -- <codex> … --apply-seccomp-then-exec -- /bin/bash -c <script>` | `linux-sandbox/src/linux_run_main.rs:393-469, 475-506, 555-615`, `bwrap.rs:308-357`, `launcher.rs:38-57`; the bundled bwrap is exec'd through `/proc/self/fd/N` (`bundled_bwrap.rs:36-72`), so comm is that number (`3` live) |
 | 7202 | `codex` | `codex-linux-sandbox … --apply-seccomp-then-exec -- /bin/bash -c <script>` — PID 1 of the new namespaces, forks the command and waits | `linux_run_main.rs:192-259, 1511-1550` |
-| 7203 | `bash` | `/bin/bash -c 'prove -lr t/; echo "exit $?"'` | `core/src/shell.rs:22-31`; with the shell snapshot (default) Codex runs `bash -c ". <snapshot>; exec '/bin/bash' -c '<cmd>'"`, the exec leaves this argv (`core/src/tools/runtimes/mod.rs:225-302`; live: `shells/codex.json`). bash stays for a `;` list; a lone command it would `exec` (bash 5.2), leaving prove directly under 7202 (`test_codex_lone_command_leaves_no_shell`) |
+| 7203 | `bash` | `/bin/bash -c 'prove -lr t/; echo "exit $?"'` | `core/src/shell.rs:22-31`; with the shell snapshot (default) Codex runs `bash -c ". <snapshot>; exec '/bin/bash' -c '<cmd>'"`, the exec leaves this argv (`core/src/tools/runtimes/mod.rs:225-302`; live: `shells/codex.json`). bash stays for a `;` list; a lone command it would `exec` (bash 5.2), leaving prove directly under 7202 (`test_codex_lone_command_leaves_no_shell` in `t/golden/Watch.jsonl`) |
 | 7204, 7205 | `prove`, `perl` | as in `prove-chain.json` | |
 
 Simplified: the mounts, and the permission profile JSON (no entries);
@@ -199,4 +201,4 @@ paths to protect that do not exist yet, the outer helper execs bwrap
 instead of forking it: 7200 and 7201 are then one process. None of this is
 read by the classifier, which judges argv[0] (and an interpreter's script)
 only. `/bin/bash -lc` — before the snapshot exists — is covered by
-`test_codex_login_shell`.
+`test_codex_login_shell` in `t/golden/Slots.jsonl`.
