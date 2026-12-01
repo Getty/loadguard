@@ -1,13 +1,8 @@
-__pycache__/
-*.pyc
 .claude/settings.local.json
 
 # karr materialized task view -- never commit
 tasks/
 config.yml
-
-# local build (make)
-build/
 
 # Claude Code worktrees (claude --worktree / isolated agents) -- never commit
 /.claude/worktrees/

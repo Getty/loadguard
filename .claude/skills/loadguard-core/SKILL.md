@@ -22,10 +22,7 @@ touching a hook file or `.codex-plugin/plugin.json`.
    byte on stdout. A broken guard must never brick every session on the host, and
    never show a hook error on every call. stderr may carry one line, which the hosts
    show only in a manual run or a debug log:
-   - C hook (the parity oracle until k30, wired to nothing since k23):
-     `loadguard: pass-through (…)` for a payload it cannot parse; nothing for an
-     empty one.
-   - TS entry `dist/hook.js <host>` (k20, SDK 0.2.0): `main()` with
+   - Entry `dist/hook.js <host>` (k20, SDK 0.2.0): `main()` with
      `onFailure: "silent"`, `maxInputBytes` 8 MiB. Whatever the SDK refuses — empty,
      cut short, not JSON, not UTF-8, over 8 MiB, no string `hook_event_name`,
      `session_id`/`cwd`/`tool_name` (Codex: `turn_id`) not a string, a throwing
@@ -37,8 +34,9 @@ touching a hook file or `.codex-plugin/plugin.json`.
    kept silent by the `|| exit 0` of the hot hook lines (k23, `loadguard-harness`).
 2. **Cheap.** Runs before every Bash call of every session. No subprocess in the
    normal path (read `/proc` directly — no `jq`, `ps`, `free`), target < 30 ms.
-   The hook path is C with vendored cJSON (Python startup alone costs ~180 ms on
-   reuben); CLI and tests are Python stdlib. No binary yet → pass through.
+   The hook is the bundle `dist/hook.js` on the pinned Bun, through the starter's
+   `run-ready` (k23; the C hook and the Python CLI went with k30). No Bun slot yet
+   → pass through.
    A light command reads stdin and the learned list (k15: one `open`, none
    there = one failed `open`) — nothing else. Under memory pressure never read
    another process's `/proc/<pid>/cmdline`: it faults swapped pages in and can
@@ -77,7 +75,7 @@ scope with `MemoryHigh`/`MemoryMax`/`MemorySwapMax`/`CPUWeight` (D-Bus
 (`/sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service/cgroup.controllers`),
 cache the answer under `$XDG_RUNTIME_DIR/loadguard/`.
 
-Implemented in `lib/loadguard/confine.py` (k3): scope
+Implemented in `ts/scope.ts` (k3; entry `dist/confine.js`): scope
 `app-loadguard.slice/loadguard-<session8>-<pid>.scope`, via `busctl` once per session.
 `OOMPolicy=continue` is mandatory — the default `stop` kills claude along with the
 outlier. Already in any `loadguard-*.scope` → do nothing (resume/compact, and a
@@ -90,12 +88,12 @@ second start: same name is "already loaded" until collected.
 
 ## Throttle (k4)
 
-In `src/loadguard-hook.c`: heavy incoming command **and** (memory `full avg10` ≥
+In `ts/decide.ts`: heavy incoming command **and** (memory `full avg10` ≥
 `LOADGUARD_PSI_FULL` 10 **or** swap used ≥ `LOADGUARD_SWAP_USED` 90 **or** running
 heavy ≥ `LOADGUARD_HEAVY_SLOTS` `max(1, nproc/2)`) → deny. `LOADGUARD_THROTTLE=0`
 → pass-through. Thresholds come from the 54 snapshots (calm full ≤ 2.03 %, swap ≤
 68 %; thrash full ≥ 45.47 %, swap ≥ 92 %); retune only against them
-(`t/test_throttle.py` `Calibration`).
+(`t/golden/Calibration.jsonl`).
 
 - Incoming: match in command position (after `;` `&&` `|` newline, `VAR=x`,
   `nice`/`timeout`/`env` …), never a substring — quotes, comments and heredoc
@@ -130,8 +128,8 @@ entries. `LOADGUARD_LEARN=0` → no watcher, list ignored.
 - Hook: patterns first, then the list. Read with `O_NONBLOCK` + `fstat`:
   regular file ≤ 1 MiB, ≤ 256 lines, else empty (fail-open, a FIFO must not
   block the light path). Never learn what the fixed list calls heavy.
-- Watcher `--watch PID` (PID = the number in the scope name), started
-  detached by `hooks/loadguard-confine` after `attached`/`already`; after
+- Watcher `dist/watch.js PID` (PID = the number in the scope name), started
+  detached by `dist/confine.js` after `attached`/`already`; after
   `attached` moved into the scope (`AttachProcessesToUnit`: confine leaves
   the hook chain outside). One per scope (`flock` on
   `$XDG_RUNTIME_DIR/loadguard/<scope>.watch`), 2 s tick, reads
@@ -153,27 +151,35 @@ entries. `LOADGUARD_LEARN=0` → no watcher, list ignored.
 
 ## CLI (k5)
 
-`bin/loadguard status|doctor|explain` (`lib/loadguard/cli.py`) only formats the
-JSON of the binary's read-only report modes: `loadguard-hook --report` (reads no
-stdin) and `--explain` (payload on stdin). Both run `objection()`/`no_room()`;
-the CLI never classifies, scans or compares a figure — a second decision path
-would drift (`test_explain_is_the_hook`). Every other call is hook mode (the
-starter passes no arguments): keep it unchanged in behavior and cost. `bin/` is
-on the Bash tool's PATH, `CLAUDE_PLUGIN_DATA` is not in its env: the CLI derives
-the data dir from its own install path. `learned`/`forget` (k15) manage the
-list through `lib/loadguard/learn.py` (data, not a decision; the binary's
-report tells which file and state the hook sees).
+`bin/loadguard status|doctor|explain` (`ts/commands.ts`, entry `dist/cli.js`)
+only formats the JSON of the hook's read-only report modes, computed in the
+same process: `reportStatus()` and `reportExplain()` in `ts/report.ts`. Both
+run `objection()`/`noRoom()`; the CLI never classifies, scans or compares a
+figure — a second decision path would drift ("explain is the hook" in
+`ts/test/decide.test.ts`). Arguments are positional only (`forget all`,
+`help`; `explain` without a command reads it from stdin). `bin/` is on the
+Bash tool's PATH. `learned`/`forget` (k15) manage the list through
+`ts/learnlist.ts` (data, not a decision; the report tells which file and
+state the hook sees).
 
 ## Testing
 
 Unit-test the decision function on recorded snapshots: turn files from
 `~/load-incidents/` into fixtures (PSI + meminfo + command → expected decision).
-The test driver (`-DLOADGUARD_TEST`) runs the real decision against a fixture
-root (`decide ROOT`, `slots ROOT`, `measure ROOT`, `report ROOT`, `explain ROOT`,
-`heavy`, `extract`, `watch SESSION ROOT...` — one watcher pass per root;
-`dist/driver.js` also `hook HOST ROOT`, the TS entry with a root);
+The test driver `dist/driver.js` (`ts/driver.ts`) runs the real decision against
+a fixture root (`decide ROOT`, `slots ROOT`, `measure ROOT`, `report ROOT`,
+`explain ROOT`, `heavy`, `extract`, `watch SESSION ROOT...` — one watcher pass
+per root; `hook HOST ROOT`, the entry with a root; `scope-call`, `cli ROOT …`);
 running processes are JSON specs in `t/fixtures/procs/`, context
 event payloads (for `decide ROOT`) in `t/fixtures/events/`. Tests set
-`XDG_STATE_HOME` so the developer's learned list never leaks in. The production
-binary has no root override; low `LOADGUARD_*` limits force its line on the
+`XDG_STATE_HOME` so the developer's learned list never leaks in. The entries
+have no root override; low `LOADGUARD_*` limits force the line on the
 live host without load.
+
+What the C hook and the Python CLI and confinement answered on every call of
+the old parity suites is frozen in `t/golden/` (format and named differences:
+its README) and replayed by `ts/test/golden.test.ts`. A deliberate change of
+behaviour edits the affected golden lines by hand and says so. Run
+`make test` (typecheck, `bun test` with a scratch check, `dist/` against a
+fresh build) on the pinned Bun; rebuild `dist/` with `make` after every change
+under `ts/`.

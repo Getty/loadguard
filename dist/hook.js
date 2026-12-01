@@ -1786,8 +1786,12 @@ function limit(which, def) {
 function throttleOff() {
   return getenv("LOADGUARD_THROTTLE") === "0";
 }
+var nprocOverride = null;
+function setNproc(n) {
+  nprocOverride = n;
+}
 function defaultSlots() {
-  const n = availableParallelism();
+  const n = nprocOverride ?? availableParallelism();
   return n >= 2 ? Math.floor(n / 2) : 1;
 }
 

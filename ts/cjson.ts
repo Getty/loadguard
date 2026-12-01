@@ -1,7 +1,7 @@
-// The vendored cJSON 1.7.19 (vendor/cJSON/), as far as the hook uses it:
-// cJSON_ParseWithLengthOpts, the getters and cJSON_PrintUnformatted. A port,
-// not JSON.parse: the decision must read a payload exactly as the C hook
-// does — the first of duplicate keys wins, a lone surrogate escape fails the
+// cJSON 1.7.19 (vendored for the C hook until k30), as far as the hook used
+// it: cJSON_ParseWithLengthOpts, the getters and cJSON_PrintUnformatted. A
+// port, not JSON.parse: the decision reads a payload exactly as the C hook
+// did, and the goldens (t/golden/) hold it to that — the first of duplicate keys wins, a lone surrogate escape fails the
 // text, a string ends at an escaped NUL, bytes <= 32 are whitespace, 1000
 // levels of nesting at most, numbers as strtod reads them.
 import { type Bytes, general, strtod } from "./bytes.js";

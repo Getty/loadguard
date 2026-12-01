@@ -1,6 +1,7 @@
-// The learned list (k15), the reading half: ported from src/loadguard-hook.c
-// (learn_off, state_file, read_regular, parse_lesson, each_lesson,
-// keep_lesson, load_lessons, lesson_for, human_size, lesson_label, cut).
+// The learned list (k15), the reading half: ported from the C hook,
+// src/loadguard-hook.c until k30 (learn_off, state_file, read_regular,
+// parse_lesson, each_lesson, keep_lesson, load_lessons, lesson_for,
+// human_size, lesson_label, cut).
 // Written by the watcher (ts/watcher.ts) and `loadguard forget`, never here.
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { type Bytes, fit, fixed, fromBuffer, isDigit, isSpace, pathOf } from "./bytes.js";

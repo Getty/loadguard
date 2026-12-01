@@ -1,0 +1,124 @@
+{"test": "test_heavy", "args": ["heavy"], "bash": "prove -lr t/", "stdout": "prove"}
+{"args": ["heavy"], "bash": "prove", "stdout": "prove"}
+{"args": ["heavy"], "bash": "/usr/bin/prove -l t/foo.t", "stdout": "prove"}
+{"args": ["heavy"], "bash": "perl /usr/bin/prove -lr t", "stdout": "prove"}
+{"args": ["heavy"], "bash": "cd ~/dev/x && prove -lr t/", "stdout": "prove"}
+{"args": ["heavy"], "bash": "git pull; prove -lr t/", "stdout": "prove"}
+{"args": ["heavy"], "bash": "ls || prove", "stdout": "prove"}
+{"args": ["heavy"], "bash": "echo start\\nprove -lr t/", "stdout": "prove"}
+{"args": ["heavy"], "bash": "FOO=1 BAR=2 prove -l t/a.t", "stdout": "prove"}
+{"args": ["heavy"], "bash": "env -i PATH=/usr/bin prove", "stdout": "prove"}
+{"args": ["heavy"], "bash": "nice -n 10 make test", "stdout": "make test"}
+{"args": ["heavy"], "bash": "ionice -c3 nice prove", "stdout": "prove"}
+{"args": ["heavy"], "bash": "timeout 10m cargo test", "stdout": "cargo test"}
+{"args": ["heavy"], "bash": "nohup prove -lr t &", "stdout": "prove"}
+{"args": ["heavy"], "bash": "time prove", "stdout": "prove"}
+{"args": ["heavy"], "bash": "xargs -P4 prove", "stdout": "prove"}
+{"args": ["heavy"], "bash": "( cd x && prove )", "stdout": "prove"}
+{"args": ["heavy"], "bash": "echo $(prove -l t/x.t)", "stdout": "prove"}
+{"args": ["heavy"], "bash": "echo `make test`", "stdout": "make test"}
+{"args": ["heavy"], "bash": "prove -lr t 2>&1 | tee log", "stdout": "prove"}
+{"args": ["heavy"], "bash": "if make test; then echo ok; fi", "stdout": "make test"}
+{"args": ["heavy"], "bash": "for f in t/*.t; do prove -l $f; done", "stdout": "prove"}
+{"args": ["heavy"], "bash": "! make test", "stdout": "make test"}
+{"args": ["heavy"], "bash": "{ prove; }", "stdout": "prove"}
+{"args": ["heavy"], "bash": "'prove' -l t", "stdout": "prove"}
+{"args": ["heavy"], "bash": "make -j4 test", "stdout": "make test"}
+{"args": ["heavy"], "bash": "make TEST_VERBOSE=1 test", "stdout": "make test"}
+{"args": ["heavy"], "bash": "perl Makefile.PL && make && make test", "stdout": "make test"}
+{"args": ["heavy"], "bash": "dzil test", "stdout": "dzil test"}
+{"args": ["heavy"], "bash": "dzil release", "stdout": "dzil release"}
+{"args": ["heavy"], "bash": "dzil build", "stdout": "dzil build"}
+{"args": ["heavy"], "bash": "cpanm --installdeps .", "stdout": "cpanm"}
+{"args": ["heavy"], "bash": "docker build -t x .", "stdout": "docker build"}
+{"args": ["heavy"], "bash": "podman run --rm -it x", "stdout": "podman run"}
+{"args": ["heavy"], "bash": "podman --remote run x", "stdout": "podman run"}
+{"args": ["heavy"], "bash": "cargo build --release", "stdout": "cargo build"}
+{"args": ["heavy"], "bash": "cargo +nightly test", "stdout": "cargo test"}
+{"args": ["heavy"], "bash": "npm test", "stdout": "npm test"}
+{"args": ["heavy"], "bash": "perlbench", "stdout": "perlbench"}
+{"args": ["heavy"], "bash": "~/bin/perlbench --all", "stdout": "perlbench"}
+{"args": ["heavy"], "bash": "claude -p 'fix the tests'", "stdout": "claude -p"}
+{"args": ["heavy"], "bash": "claude --print hi", "stdout": "claude --print"}
+{"args": ["heavy"], "bash": "claude --bg 'refactor'", "stdout": "claude --bg"}
+{"args": ["heavy"], "bash": "codex exec 'fix the tests'", "stdout": "codex exec"}
+{"args": ["heavy"], "bash": "codex e 'fix the tests'", "stdout": "codex e"}
+{"args": ["heavy"], "bash": "codex -m gpt-6-astra exec --full-auto 'go'", "stdout": "codex exec"}
+{"args": ["heavy"], "bash": "cd x && echo go | codex exec -", "stdout": "codex exec"}
+{"args": ["heavy"], "bash": "~/.local/bin/codex exec resume --last", "stdout": "codex exec"}
+{"args": ["heavy"], "bash": "codex review", "stdout": "codex review"}
+{"args": ["heavy"], "bash": "codex review --uncommitted", "stdout": "codex review"}
+{"args": ["heavy"], "bash": "codex -c model=o3 review --base main", "stdout": "codex review"}
+{"args": ["heavy"], "bash": "cat > x.sh <<-EOF\\n\\tprove\\n\\tEOF\\nmake test", "stdout": "make test"}
+{"args": ["heavy"], "bash": "cat <<A <<B\\nprove\\nA\\nprove\\nB\\ncpanm X", "stdout": "cpanm"}
+{"args": ["heavy"], "bash": "echo hi \\\\\\n; prove", "stdout": "prove"}
+{"test": "test_light", "args": ["heavy"], "bash": ""}
+{"args": ["heavy"], "bash": "   "}
+{"args": ["heavy"], "bash": "pwd"}
+{"args": ["heavy"], "bash": "ls -la"}
+{"args": ["heavy"], "bash": "git status"}
+{"args": ["heavy"], "bash": "karr show 4"}
+{"args": ["heavy"], "bash": "loadguard status"}
+{"args": ["heavy"], "bash": "git log --grep=prove"}
+{"args": ["heavy"], "bash": "grep -rn 'make test' ."}
+{"args": ["heavy"], "bash": "cat prove.txt"}
+{"args": ["heavy"], "bash": "echo prove"}
+{"args": ["heavy"], "bash": "which prove"}
+{"args": ["heavy"], "bash": "command -v prove"}
+{"args": ["heavy"], "bash": "type prove"}
+{"args": ["heavy"], "bash": "man prove"}
+{"args": ["heavy"], "bash": "ls ~/dev/prove"}
+{"args": ["heavy"], "bash": "echo 'a; prove'"}
+{"args": ["heavy"], "bash": "git commit -m \\\"fix; make test\\\""}
+{"args": ["heavy"], "bash": "git commit -m 'run prove\\nand make test'"}
+{"args": ["heavy"], "bash": "cat > x.sh <<'EOF'\\nprove -lr t\\nmake test\\nEOF\\necho done"}
+{"args": ["heavy"], "bash": "python3 - <<'EOF'\\nimport os\\nEOF"}
+{"args": ["heavy"], "bash": "cat <<EOF"}
+{"args": ["heavy"], "bash": "cat <<EOF\\nprove"}
+{"args": ["heavy"], "bash": "ls # ; prove"}
+{"args": ["heavy"], "bash": "echo a#b; ls"}
+{"args": ["heavy"], "bash": "make"}
+{"args": ["heavy"], "bash": "make install"}
+{"args": ["heavy"], "bash": "make -C lib"}
+{"args": ["heavy"], "bash": "dzil listdeps"}
+{"args": ["heavy"], "bash": "dzil authordeps"}
+{"args": ["heavy"], "bash": "docker ps"}
+{"args": ["heavy"], "bash": "podman images"}
+{"args": ["heavy"], "bash": "podman logs x"}
+{"args": ["heavy"], "bash": "cargo check"}
+{"args": ["heavy"], "bash": "npm install"}
+{"args": ["heavy"], "bash": "npm run lint"}
+{"args": ["heavy"], "bash": "claude --version"}
+{"args": ["heavy"], "bash": "claude mcp list"}
+{"args": ["heavy"], "bash": "codex"}
+{"args": ["heavy"], "bash": "codex --version"}
+{"args": ["heavy"], "bash": "codex login"}
+{"args": ["heavy"], "bash": "codex resume --last"}
+{"args": ["heavy"], "bash": "codex plugin list"}
+{"args": ["heavy"], "bash": "codex mcp list"}
+{"args": ["heavy"], "bash": "git log --grep='codex exec'"}
+{"args": ["heavy"], "bash": "git log --grep='codex review'"}
+{"args": ["heavy"], "bash": "codex-linux-sandbox --sandbox-policy-cwd /w -- /bin/bash -c prove"}
+{"args": ["heavy"], "bash": "perl -Ilib t/foo.t"}
+{"args": ["heavy"], "bash": "perl -e 'print 1'"}
+{"args": ["heavy"], "bash": "bash ./run.sh"}
+{"args": ["heavy"], "bash": "bash -c 'prove -lr t'"}
+{"args": ["heavy"], "bash": "sudo prove"}
+{"args": ["heavy"], "bash": "echo x > prove"}
+{"args": ["heavy"], "bash": "cat < prove"}
+{"args": ["heavy"], "bash": "cat <<< prove"}
+{"args": ["heavy"], "bash": "nice"}
+{"args": ["heavy"], "bash": "env"}
+{"args": ["heavy"], "bash": "FOO=1"}
+{"test": "test_long_and_odd_commands", "args": ["heavy"], "stdin": ["{\"session_id\": \"s\", \"hook_event_name\": \"PreToolUse\", \"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"", {"rep": "x", "n": 100000}, "; prove\"}, \"tool_use_id\": \"toolu_x\"}"], "stdout": "prove"}
+{"args": ["heavy"], "bash": "a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a; make test", "stdout": "make test"}
+{"args": ["heavy"], "bash": "make V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 V=1 test"}
+{"args": ["heavy"], "bash": "prove; \\u0001 \\u00e4 \\ud83d\\ude00", "stdout": "prove"}
+{"args": ["heavy"], "bash": "\\u0001prove"}
+{"args": ["heavy"], "bash": "'unterminated; prove"}
+{"args": ["heavy"], "bash": "\\\"unterminated; prove"}
+{"args": ["heavy"], "bash": "\\\\"}
+{"args": ["heavy"], "bash": "<<"}
+{"args": ["heavy"], "bash": "<<-"}
+{"args": ["heavy"], "bash": "&"}
+{"args": ["heavy"], "bash": "'"}

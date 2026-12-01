@@ -1,4 +1,5 @@
-// C strings and C formatting for the port of src/loadguard-hook.c.
+// C strings and C formatting for the port of the C hook (src/loadguard-hook.c
+// until k30; its answers are the goldens in t/golden/).
 //
 // Every string the hook handles is a byte string here: one char per byte
 // (latin1), so a cut at N bytes, a UTF-8 check or a byte compare does what the

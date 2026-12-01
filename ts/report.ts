@@ -1,7 +1,7 @@
 // Report modes for bin/loadguard (k5): what objection() and no_room() found,
-// as one line of JSON. Ported from src/loadguard-hook.c (report_start,
-// put_learn, put_room, report_status, report_explain); figures no decision
-// uses (PSI some, zram) are read here, after the fact.
+// as one line of JSON. Ported from the C hook, src/loadguard-hook.c until k30
+// (report_start, put_learn, put_room, report_status, report_explain); figures
+// no decision uses (PSI some, zram) are read here, after the fact.
 import type { Bytes } from "./bytes.js";
 import { jarr, jbool, jnull, jnum, jobj, jstr, type JValue, print } from "./cjson.js";
 import {

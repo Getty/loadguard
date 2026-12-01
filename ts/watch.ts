@@ -1,5 +1,5 @@
-// The watcher of a session scope (k15), the Bun entry of the C hook's
-// `--watch PID`, bundled to dist/watch.js; started detached by
+// The watcher of a session scope (k15), what `--watch PID` of the C hook
+// was, bundled to dist/watch.js; started detached by
 // dist/confine.js. Logic: ts/watcher.ts.
 //
 //   watch.js PID    until the session process PID is gone; prints nothing,

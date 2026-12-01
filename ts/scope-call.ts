@@ -1,6 +1,8 @@
 // The test driver's `scope-call`: one function of ts/scope.ts called with
-// JSON arguments, for the parity harness against lib/loadguard/confine.py
-// and learn.start_watcher (t/test_parity.py). Production never gets here.
+// JSON arguments: how the goldens of confine() were recorded against
+// lib/loadguard/confine.py and are replayed (t/golden/, ts/test/golden.ts),
+// and how ts/test/launcher.test.ts starts a watcher. Production never gets
+// here.
 import * as scope from "./scope.js";
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };

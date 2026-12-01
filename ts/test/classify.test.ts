@@ -1,5 +1,5 @@
-// The matcher, the shell wrappers and the C formatting, in process: the
-// tables of t/test_throttle.py (Matcher) and t/test_learn.py (Extract).
+// The matcher, the shell wrappers and the C formatting, in process: a
+// selection of the tables frozen in t/golden/Matcher.jsonl and Extract.jsonl.
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { fixed, general, utf8Bytes } from "../bytes.js";

@@ -1,0 +1,21 @@
+{"test": "test_claude_p_holds_no_slot", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "27815db61c3b"}, "stdout": "0\n"}
+{"test": "test_codex_exec_holds_no_slot", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "4065455026df"}, "stdout": "0\n"}
+{"test": "test_codex_helpers_alone_hold_nothing", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "9fe82cd565d9"}, "stdout": "0\n"}
+{"test": "test_codex_login_shell", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "e08dbaf0023b"}, "stdout": "1\nprove -lr t/ in ~/dev/simpici\n"}
+{"test": "test_codex_review_holds_no_slot", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "74d99cdfad69"}, "stdout": "0\n"}
+{"test": "test_codex_sandbox_chain_is_one_slot", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "8c567441387e"}, "stdout": "1\nprove -lr t/ in ~/dev/simpici\n"}
+{"test": "test_cwd", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "0949527a9f34"}, "stdout": "3\nprove\nprove -l in ~\nprove -r in /home/gettyx/y\n"}
+{"args": ["slots", "@T0@/root"], "stdin": "{}", "env": {"HOME": null}, "trees": {"T0": "0949527a9f34"}, "stdout": "3\nprove\nprove -l in /home/getty\nprove -r in /home/gettyx/y\n"}
+{"test": "test_every_spec_at_once", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "796a750d893c"}, "stdout": "5\nprove -lr t/ in ~/dev/sunriser\nprove -l t/foo.t in ~/dev/sunriser\nmake test in ~/dev/p5-foo\n"}
+{"test": "test_everything_at_once", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "6a95837dd6b0"}, "stdout": "4\nprove -lr t/ in ~/dev/sunriser\nprove -l t/foo.t in ~/dev/sunriser\nmake test in ~/dev/p5-foo\n"}
+{"test": "test_heavy_outside_the_slice_never_counts", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "2e00414eb237"}, "stdout": "0\n"}
+{"test": "test_idle_sessions_hold_nothing", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "c041a9993991"}, "stdout": "0\n"}
+{"test": "test_inline_code_is_no_script", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "11fd0b0dc1fa"}, "stdout": "0\n"}
+{"test": "test_labels_are_short_and_clean", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "54caa0936e25"}, "stdout": "2\nprove -lr t/very/long/path/00.t ... in ~/dev/ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd...\nprove a?b?c in /tmp/??-dir\n"}
+{"test": "test_make_recursion_is_one_slot", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "0c2803c72080"}, "stdout": "1\nmake test in ~/dev/p5-foo\n"}
+{"test": "test_npm_process_title", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "9f2d913e51be"}, "stdout": "1\nnpm test in ~/dev/p5-foo\n"}
+{"test": "test_odd_comm_empty_cmdline_kernel_thread", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "57de5527438b"}, "stdout": "1\nmake test in ~/w\n"}
+{"test": "test_prove_chain_is_one_slot", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "71e259ce33cd"}, "stdout": "1\nprove -lr t/ in ~/dev/sunriser\n"}
+{"test": "test_unreadable_files_are_skipped", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "b33ee8b2bbd7"}, "stdout": "1\nprove -lr t/ in ~/dev/x\n"}
+{"test": "test_unreadable_pieces_are_skipped", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "ef3ae726a028"}, "stdout": "1\nprove -lr t/ in ~/dev/x\n"}
+{"test": "test_what_claude_p_runs_holds_one", "args": ["slots", "@T0@/root"], "stdin": "{}", "trees": {"T0": "32715ce81a18"}, "stdout": "1\nprove -l t/foo.t in ~/dev/sunriser\n"}

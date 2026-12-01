@@ -1,11 +1,12 @@
 // bin/loadguard (k5, k15): status, doctor, explain, learned, forget, help —
-// ported from lib/loadguard/cli.py. The decisions are not made here: status
-// and explain call the report modes of ts/report.ts (the hook's own code,
-// what `loadguard-hook --report` / `--explain` print) in this process and
-// format their JSON as cli.py does. Nothing here classifies a command, scans
+// ported from lib/loadguard/cli.py (Python until k30). The decisions are not
+// made here: status and explain call the report modes of ts/report.ts (the
+// hook's own code, what `--report` / `--explain` of the C hook printed) in
+// this process and format their JSON as cli.py did. Nothing here classifies a command, scans
 // /proc for slots or holds a figure against a limit.
 //
-// Deliberate differences from cli.py (listed on k22):
+// Deliberate differences from cli.py (listed on k22; t/golden/README.md names
+// how the goldens bridge them):
 // - Arguments are positional only (getty-bun: no entry argument begins with
 //   "-"): `help`, `forget all`; `explain` with no command reads it from
 //   stdin, the only way to pass one that starts with "-".

@@ -1,14 +1,15 @@
 // The CLI (ts/commands.ts, ts/learnlist.ts, ts/slot.ts; entry dist/cli.js).
-// Parity with lib/loadguard/cli.py is t/test_parity_cli.py; these pin what
-// only the TS CLI has: positional arguments, explain from stdin, the runtime
+// What the Python CLI answered is frozen in t/golden/Cli*.jsonl
+// (golden.test.ts); these pin what only the TS CLI has: positional arguments, explain from stdin, the runtime
 // section of doctor (the getty-bun slot, read-only), the watcher check of the
 // TS watcher, Python's repr and the escaping of learned commands. Every
 // GETTY_HOME, HOME and state directory is a temporary one.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main, pyRepr, shown, USAGE } from "../commands.js";
 import { watcher } from "../learnlist.js";
+import { lockFile } from "../lock.js";
 import { findSlot, PIN } from "../slot.js";
 import { addProcess, CALM, cleanup, ROOT, tempDir, THRASH, tree, write } from "./helpers.js";
 
@@ -75,6 +76,51 @@ describe("arguments", () => {
     const ex = run(["explain"], "git status\n");
     expect([ex.rc, ex.stderr]).toEqual([0, ""]);
     expect(ex.stdout.startsWith("heavy:   no: no heavy pattern")).toBe(true);
+    // The live host, whatever its state: the five rows of status, a verdict from explain.
+    expect(st.stdout.split("\n").filter((l) => l !== "" && !l.startsWith(" ")).map((l) => l.slice(0, 9).trim()))
+      .toEqual(["memory:", "slots:", "heavy:", "session:", "hook:"]);
+    const heavy = run(["explain", "cd x && prove -lr t/"]);
+    expect(heavy.rc).toBe(0);
+    expect(heavy.stdout).toStartWith("heavy:   yes (prove)\n");
+    expect(heavy.stdout).toContain("\nverdict: ");
+  });
+
+  test("the entry: doctor on the live host is a verdict, read-only", () => {
+    const getty = join(tempDir(), "getty");
+    const p = Bun.spawnSync([process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", CLI, "doctor"],
+      { stdin: new Uint8Array(), env: { PATH: process.env["PATH"] ?? "", HOME: "/home/getty", GETTY_HOME: getty,
+        XDG_STATE_HOME: "/nonexistent/loadguard-state", XDG_RUNTIME_DIR: process.env["XDG_RUNTIME_DIR"] ?? "" } });
+    const out = p.stdout.toString();
+    expect([0, 1]).toContain(p.exitCode);
+    expect(out).toStartWith("loadguard doctor\nstage 1, ");
+    expect(out).toContain(`\nruntime, Bun ${PIN} from getty-bun: missing\n  ok    this runs on Bun ${PIN}, the pin, at `);
+    expect(out).toContain(`  --    no getty-bun slot yet at ${getty}/runtimes/bun/${PIN}/`);
+    expect(out).toMatch(/\n(all good|\d+ problems?)\n$/);
+    expect(out).not.toContain("compiler");
+    expect(existsSync(getty)).toBe(false);
+  });
+
+  test("the report modes on the live host: --report reads no stdin, --explain is the hook's verdict", async () => {
+    const DRIVER = join(ROOT, "dist", "driver.js");
+    const env = { PATH: process.env["PATH"] ?? "", HOME: "/home/getty", XDG_STATE_HOME: "/nonexistent/loadguard-state" };
+    const argv = [process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", DRIVER];
+    // A pipe that stays open must not block --report.
+    const report = Bun.spawn([...argv, "--report"], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
+    const code = await Promise.race([report.exited, Bun.sleep(10000).then(() => "blocked")]);
+    report.stdin.end();
+    expect(code).toBe(0);
+    expect(await new Response(report.stderr).text()).toBe("");
+    const doc = JSON.parse(await new Response(report.stdout).text()) as Record<string, unknown>;
+    expect([doc["report"], doc["mode"]]).toEqual([1, "status"]);
+    expect(Object.keys(doc).sort()).toEqual(["ignored", "learn", "limits", "mode", "pressure", "pressured", "refuse_heavy",
+      "report", "slots", "throttle"]);
+    const explain = (command: string): Record<string, unknown> => JSON.parse(Bun.spawnSync([...argv, "--explain"], {
+      stdin: new TextEncoder().encode(JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } })),
+      env }).stdout.toString()) as Record<string, unknown>;
+    expect(explain("git status")["heavy"]).toBeNull();
+    const prove = explain("prove -lr t/");
+    expect(prove["heavy"]).toBe("prove");
+    expect(["allow", "deny"]).toContain(prove["decision"] as string);
   });
 });
 
@@ -148,6 +194,37 @@ describe("learned, forget", () => {
       '{"command":"a","peak_rss":3651934208,"cwd":"/home/getty/x"}\n{"command":"b","cwd":"/tmp/ü"}\n');
     const bad = await main(["forget", "1", "9"], NO_STDIN);
     expect(bad).toEqual({ rc: 1, stdout: "forget: no entry 9: the list has 2; nothing changed\n", stderr: "" });
+  });
+
+  test("a learned command is explained as heavy through the entry", () => {
+    const { state } = list([JSON.stringify({ command: "perl -Ilib t/json_data.t", peak_rss: Math.floor(3.4 * (1 << 30)),
+      cwd: "/home/getty/dev/p5-json-schema-modern", first_seen: "2026-09-12T22:43:40Z", last_seen: "2026-09-21T05:18:28Z" })]);
+    // The rest of the answer is the live host's pressure and slots.
+    const p = Bun.spawnSync([process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", CLI, "explain",
+      "perl -Ilib t/json_data.t"], { stdin: new Uint8Array(), env: { PATH: process.env["PATH"] ?? "", HOME: "/home/getty",
+      XDG_STATE_HOME: state } });
+    expect([p.exitCode, p.stderr.toString()]).toEqual([0, ""]);
+    expect(p.stdout.toString()).toStartWith("heavy:   yes (learned: peaked at 3.4 GiB RSS on 2026-09-21)\n");
+  });
+
+  test("forget waits for the lock the watchers hold while they write", async () => {
+    const { state, path } = list(['{"command": "make bench"}']);
+    const fd = openSync(join(state, "loadguard", "learned.lock"), "a");
+    let held = true;
+    try {
+      expect(lockFile(fd, true)).toBe(true);
+      const p = Bun.spawn([process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", CLI, "forget", "all"],
+        { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { PATH: process.env["PATH"] ?? "", XDG_STATE_HOME: state } });
+      await Bun.sleep(500);
+      expect(p.exitCode).toBeNull();
+      expect(existsSync(path)).toBe(true);
+      closeSync(fd);
+      held = false;
+      expect(await Promise.race([p.exited, Bun.sleep(30000).then(() => "still waiting")])).toBe(0);
+      expect(existsSync(path)).toBe(false);
+    } finally {
+      if (held) closeSync(fd);
+    }
   });
 
   test("an unreadable list names the C library's error", async () => {

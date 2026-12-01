@@ -1,7 +1,7 @@
 // flock(2) for the watcher: one watcher per scope (LOCK_EX|LOCK_NB on
 // <scope>.watch) and the writers of the learned list (LOCK_EX on
-// learned.lock), the same locks the C watcher and `loadguard forget`
-// (Python fcntl.flock) take, so all of them keep writing alongside.
+// learned.lock), the same locks the C watcher took (k15): one still running
+// from before an update and `loadguard forget` keep writing alongside.
 //
 // libc's flock() through bun:ffi (ts/libc.ts); where that cannot be loaded,
 // flock(1) from util-linux on the same open file: it gets the descriptor as

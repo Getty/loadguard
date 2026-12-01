@@ -1,6 +1,5 @@
-// Fixture trees and the bundled driver for the bun:test suite. The same
-// fixtures the Python suite uses (t/fixtures/): recorded and reconstructed
-// /proc trees, process specs, event payloads. Nothing here produces load.
+// Fixture trees and the bundled driver for the bun:test suite. The fixtures
+// of t/fixtures/: recorded and reconstructed /proc trees, process specs, event payloads. Nothing here produces load.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";

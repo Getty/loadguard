@@ -1,8 +1,9 @@
 // Heavy commands — one classifier for the words of an incoming command and
 // for the argv of a running process — the lexer that finds the simple
 // commands of a Bash string, and the Bash call behind a running shell.
-// Ported from src/loadguard-hook.c (classify, heavy_command, claude_eval,
-// shell_command, split_argv); every string is a byte string (bytes.ts).
+// Ported from the C hook, src/loadguard-hook.c until k30 (classify,
+// heavy_command, claude_eval, shell_command, split_argv); every string is a
+// byte string (bytes.ts).
 import { type Bytes, fit, isAlpha, isDigit } from "./bytes.js";
 
 export enum Kind {

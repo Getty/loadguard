@@ -1,10 +1,10 @@
 // The watcher: its locks (bun:ffi and the flock(1) fallback, against each
-// other and against the C watcher's and Python's flock), one fixture pass
+// other and against flock(1) itself), one fixture pass
 // through the driver, and dist/watch.js on a real scope around a `sleep`
-// called claude (t/test_learn.py RealWatcher): one per scope, gone within a
+// called claude: one per scope, gone within a
 // tick of the session, the scope with it, never spinning. No load: nothing
-// gets near the limit. The fixture suite runs against the C watcher through
-// t/test_parity.py.
+// gets near the limit. The fixture suite is frozen in t/golden/Watch.jsonl
+// (golden.test.ts).
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -82,6 +82,22 @@ describe("one pass", () => {
     expect(readFileSync(join(dir, "state", "loadguard", "learned.jsonl"), "utf8")).toBe(
       `{"command":"perl t/big.t","peak_rss":${3n * GIB + (4n << 20n)},"cwd":"/home/getty/dev/p",` +
       `"first_seen":"2026-09-21T14:13:20Z","last_seen":"2026-09-21T14:13:20Z"}\n`);
+  });
+});
+
+describe("dist/watch.js with nothing to watch", () => {
+  test("ends at once and in silence, never waiting for stdin; any other number of arguments does nothing", async () => {
+    const env = baseEnv();
+    for (const args of [[""], ["x"], ["0"], ["1"], ["-5"], ["12x"], ["99999999999"], [String(process.pid)], ["4194303"], [],
+      ["1", "2"]]) {
+      // stdin is a pipe nobody closes.
+      const p = Bun.spawn([process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", WATCH_JS, ...args],
+        { stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
+      const code = await Promise.race([p.exited, Bun.sleep(5000).then(() => "still running")]);
+      if (code !== 0) p.kill(9);
+      p.stdin.end();
+      expect([args, code, await new Response(p.stdout).text(), await new Response(p.stderr).text()]).toEqual([args, 0, "", ""]);
+    }
   });
 });
 

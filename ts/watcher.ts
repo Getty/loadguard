@@ -1,7 +1,8 @@
-// The watcher of a session scope (k15), ported from `--watch PID` of
-// src/loadguard-hook.c (read_stat, read_rss, harness_of, scope_of, make_dirs,
-// set_item, write_lessons, learned_update, run_command, start_run, end_run,
-// top_shell, watch_tick, watch_setup, watch_lock, watch, driver_watch).
+// The watcher of a session scope (k15), ported from `--watch PID` of the C
+// hook, src/loadguard-hook.c until k30 (read_stat, read_rss, harness_of,
+// scope_of, make_dirs, set_item, write_lessons, learned_update, run_command,
+// start_run, end_run, top_shell, watch_tick, watch_setup, watch_lock, watch,
+// driver_watch).
 //
 // One watcher per scope, the process the scope was made for given as PID.
 // Every TICK_S it reads the scope's cgroup.procs and, per process, stat and

@@ -1,5 +1,5 @@
-// The bundled test driver, dist/driver.js, against the payload fixtures the C
-// driver's Extraction tests use (t/test_hook_binary.py).
+// The bundled test driver, dist/driver.js, against the payload fixtures: the
+// extraction of the command (k18), in the cases the C driver's tests had.
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
