@@ -1,0 +1,28 @@
+---
+claimed_at: 2026-12-01T07:50:33Z
+claimed_by: loadguard
+class: standard
+completed: 2026-12-01T07:50:33Z
+created: 2026-12-01T06:38:46Z
+id: 30
+priority: high
+started: 2026-12-01T06:57:18Z
+status: done
+tags:
+- getty-bun
+- k11
+title: B7b Remove C, Python and winlaunch; freeze the oracle as goldens
+updated: 2026-12-01T07:50:33Z
+---
+
+Split off k23 by the main session (2026-12-01) to keep the switch reviewable. After k23 has wired the starters: remove src/, vendor/cJSON, lib/loadguard, hooks/loadguard{,-confine,-build}, hooks/*.exe, winlaunch/, the gcc build in the Makefile and the Python suite t/*.py (L5: the Python suite is the oracle only until the switch). Before deleting: record what the C driver and the Python CLI answer on every parity invocation as committed golden files, and let bun:test replay dist/ against them, so the proof that the decision logic is unchanged survives the oracle. Port what t/ still asserts about the plugin (hooks files, manifests, bytes pins, scratch-dir check) to bun:test. k29 follows.
+
+2026-12-01 06:57 Worker started: reading t/test_parity*.py and the bun suite to plan the golden layout; k29 planned together so the 64-byte quirk is not frozen.
+
+2026-12-01 07:43 Oracle frozen and replayed: t/golden/ (25 class files, 2392 calls + 1815 fixture objects, 1.0 MB text) via ts/test/golden.test.ts; last oracle run 596 Python tests OK (1 skipped: no load-incidents directory on this host). Removed src/, vendor/, lib/, winlaunch/, hooks/loadguard{,-confine,-build}{,.exe}, t/*.py. Found while recording: (1) default slots depend on the CPU count -> the test driver takes LOADGUARD_TEST_NPROC; (2) scope.descendants answered in readdir order -> now PID order as the kernel lists /proc (the oracle got the same one-line sort for its last run); (3) loadguard explain through the CLI and confine --status are live-host answers -> structural tests, not goldens. make test = typecheck + bun test with scratch check + check-dist, no python3/gcc. Also found: .cicd/python+3.12+test.winlaunch.sh and .github still name removed parts (k24); README, CLAUDE.md, docs/design.md and the worker agent's verification command still describe C/Python (k26).
+
+2026-12-01 07:44 Done: oracle frozen in t/golden/ and replayed by ts/test/golden.test.ts (saw it red with a changed deny text, restored); C, Python, winlaunch and the Python suite removed; behaviour tests beyond parity ported (hook, launcher, watcher, cli, fixtures). Verified: make test exit 0 with python3/gcc shimmed to fail (typecheck 0, bun test 404 pass / 1 skip / 0 fail, no scratch left behind, dist/ matches a fresh build); replay also green on zfs, with 2 CPUs, umask 022/077. Tree: k30 is staged in the index, not committed.
+
+2026-12-01 07:48 Correction to the note above: t/golden/ holds 2388 calls in 25 class files (not 2392). The recorder was a throwaway script outside the repo and is not kept; t/golden/README.md describes what it recorded and how.
+
+Committed as 30a1b7f
