@@ -3,6 +3,41 @@ Revision history for loadguard
 {{$NEXT}}
   - The Claude Code plugin takes its version from the commit, so every push
     to main reaches marketplace users with auto-update.
+  - The hooks and the CLI run as TypeScript bundles on a pinned Bun 1.4.5,
+    started through the getty-bun starter. Python 3 and a C compiler are no
+    longer needed, nothing is built on your machine, and the Windows `.exe`
+    shims are gone. The hook binary an older version built in the plugin's
+    data directory is unused and can be deleted.
+  - The first session start after installing or updating downloads Bun once,
+    in the background: about 40 MB, about 100 MB unpacked, SHA-256 checked,
+    into `~/.getty/runtimes/bun/1.4.5/` (`GETTY_HOME` moves it; plugins
+    pinning the same version share it). It needs `curl` or `wget`, `unzip`,
+    `sha256sum` or `shasum`, `flock` and `mktemp`. Until Bun is there every
+    hook passes through silently; if the download fails loadguard stays
+    silent and the next session start tries again.
+  - A payload the hook cannot read, a missing Bun or a starter failure end
+    with exit 0 and no output on the hot hooks. Timeouts: 5 s on
+    PreToolUse, UserPromptSubmit and the SessionStart status line; 600 s on
+    the async SessionStart hook, the one that installs Bun.
+  - Codex: its hooks moved to `hooks/codex-hooks.json`, so Codex asks to
+    trust loadguard's four hooks again after the update. Until you do,
+    loadguard is silent under Codex; `codex exec` cannot grant trust.
+  - CLI: arguments are plain words, `loadguard forget all` and `loadguard
+    help` (instead of `--all` and `-h`/`--help`). `loadguard explain`
+    without a command reads it from stdin. `doctor` reports the Bun runtime
+    and slot instead of compiler and binary. The CLI runs on the pinned Bun
+    and downloads it when started by hand before any session did.
+  - Linux only: on macOS and Windows the hooks exit 0 and no Bun is
+    downloaded. Under Claude Code on Windows the hook line now starts a
+    shell per hook; without Git Bash it may show a hook error (not tried),
+    so disable the plugin there. This is a step back from the silent `.exe`
+    shims of 0.2.2.
+  - The hook is slower than the C binary: on an 8-core development host the
+    PreToolUse line takes a median of 24.0 ms for a light command and
+    35.1 ms for a heavy one (C: about 1.3 ms). `sh ts/latency.sh` measures
+    it on your host.
+  - Unchanged: the learned list and its format, the limits and environment
+    variables, and every decision.
 
 0.2.2     2026-10-06 05:22:18Z
   - Windows: loadguard stays silent instead of failing every hook with
