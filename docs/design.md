@@ -985,7 +985,11 @@ Cost. agent-lab, 8 cores, calm; medians in ms, process start included.
 
 Development: `make` rebuilds `dist/`; `make test` is the whole gate — `tsc`, the
 `bun:test` suite in a `TMPDIR` that must be empty afterwards (k28), `dist/` against a
-fresh build. It runs on the pinned Bun only (`make test BUN=/path/to/bun`). A dev
+fresh build. It runs on the pinned Bun only (`make test BUN=/path/to/bun`).
+`make check-starters` (k24) holds `bootstrap/` against the render of
+`getty-bun-install` and `gettyBun` against the provider's schema, both read from
+what `skilletor sync --scope project` rendered; it fails where `make test` skips
+the comparison for want of a render. A dev
 run never writes the real `~/.bun` or `~/.getty`: `HOME`, `BUN_INSTALL`,
 `BUN_INSTALL_CACHE_DIR`, `XDG_CACHE_HOME` and `GETTY_HOME` point at temp
 directories. `bunfig.toml` (`[run] bun = true`, so that `tsc` needs no Node) is
