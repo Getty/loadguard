@@ -1,0 +1,30 @@
+---
+claimed_at: 2026-12-01T06:37:58Z
+claimed_by: loadguard-worker
+class: standard
+completed: 2026-12-01T06:37:55Z
+created: 2026-11-27T14:07:39Z
+depends_on:
+- 19
+id: 20
+priority: high
+started: 2026-12-01T06:37:55Z
+status: done
+tags:
+- getty-bun
+- k11
+title: B4 Hook entry on the SDK codecs
+updated: 2026-12-01T06:37:58Z
+---
+
+dist/hook.js, host positional, onFailure open, maxInputBytes 8 MiB, Codex specifics in the handler. Exit 1 with visible message counts as fail-open until onFailure silent lands in 0.2.0 (L1); invariant 1 in loadguard-core says so. Re-pin the bytes test for the trailing LF.
+
+2026-12-01 06:17 Brief 2026-12-01: SDK @getty/agent-bun-runtime 0.2.0 is on npm (registry 200). Pin exactly 0.2.0; skilletor source agent-bun-runtime to v0.2.0. Use onFailure silent (L1): exit 0, empty stdout on broken input; invariant 1 in loadguard-core is rewritten to that instead of the exit-1 interim.
+
+2026-12-01 06:22 Step 0 done: skilletor source agent-bun-runtime at v0.2.0, the three getty-bun skills re-rendered (sync under a temp HOME, no force). SDK pinned exactly 0.2.0 from npm. Worker decision: the handler lives in ts/handler.ts, dist/hook.js runs it on the live host only; fixture roots go through a new driver mode hook HOST ROOT, as cli ROOT does, so the production entry keeps no root override. Unknown host argument: exit 0 with one stderr line.
+
+2026-12-01 06:33 Also found, outside this card: (1) the v0.2.0 render of getty-bun-integration still says 0.1.0 in its intro and in the head of references/sdk.md (provider text). (2) skilletor sync reports the old conflicts on getty-git-commit-style, kanban-issues-karr-ticket and the four rules (U2); nothing forced. (3) Three C-vs-SDK differences beyond the LF, all fail-open, bridged by name in t/test_parity.py: the SDK refuses a payload without a string hook_event_name (C denies a bare Bash payload), ignores bytes after the JSON object (C takes them for broken), and writes its own stderr line (C: its pass-through line or none). Not emulated: duplicate keys (JSON.parse takes the last, cJSON the first), tool_name with an escaped NUL.
+
+2026-12-01 06:33 Done: ts/handler.ts (handler on the SDK main() and codecs, onFailure silent, maxInputBytes 8 MiB, host from the argument), entry ts/hook.ts -> dist/hook.js, driver mode hook HOST ROOT, SDK pinned exactly 0.2.0, skill source at v0.2.0, invariant 1 rewritten. Verified: typecheck 0; bun test 79 pass 0 fail; check-dist matches; python suite 606 tests OK, 1 skip (test_all_live_incidents_parse). Every decide call of Decide, Context, CodexPayloads, Calibration and LearnedHook is mirrored through the TS hook; three handler mutations (silent->open, no maxInputBytes, Codex spelling off) each turned bun:test and the parity classes red. Not committed.
+
+Committed as f50e4c5
