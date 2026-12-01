@@ -425,6 +425,7 @@ Differences from Claude Code:
 bun install --frozen-lockfile   # dev dependencies, Bun 1.4.5
 make                            # rebuild dist/ from ts/
 make test                       # typecheck, tests, dist/ equals a fresh build
+make check-starters             # bootstrap/ equals the getty-bun-install render (after skilletor sync)
 sh ts/latency.sh                # what the PreToolUse hook costs on this host
 ```
 

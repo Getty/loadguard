@@ -36,7 +36,7 @@ Only the release-manager commits. The agents carry their skills via
 | `ts/test/` | The bun:test suite; `golden.test.ts` replays `t/golden/`, `wiring.test.ts` pins and runs every hook line |
 | `t/fixtures/` | Recorded and reconstructed hook payloads, `/proc` trees from `~/load-incidents/`, process specs, shell wrappers (its `README.md`) |
 | `t/golden/` | What the removed C hook and Python CLI answered, frozen (its `README.md`); edited by hand on a deliberate change of behaviour |
-| `Makefile` | `make` rebuilds `dist/`; `make test` is the whole gate: typecheck, the suite with a scratch check (`ts/check-scratch.sh`), `dist/` against a fresh build (`ts/check-dist.sh`). `make BUN=/path/to/bun` when the pinned Bun is not on PATH |
+| `Makefile` | `make` rebuilds `dist/`; `make test` is the whole gate: typecheck, the suite with a scratch check (`ts/check-scratch.sh`), `dist/` against a fresh build (`ts/check-dist.sh`). `make check-starters`, after `skilletor sync --scope project`: `bootstrap/` against the render of `getty-bun-install` and `gettyBun` against the provider's schema (`ts/check-starters.sh`, `ts/requirement.ts`); it fails without a render. `make BUN=/path/to/bun` when the pinned Bun is not on PATH |
 
 Everything is TypeScript on the pinned Bun, run through the getty-bun starter: no
 compiler, no interpreter and no `bun install` on the user's machine, only the committed
