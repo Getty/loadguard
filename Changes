@@ -27,6 +27,11 @@ Revision history for loadguard
     without a command reads it from stdin. `doctor` reports the Bun runtime
     and slot instead of compiler and binary. The CLI runs on the pinned Bun
     and downloads it when started by hand before any session did.
+  - Built on @getty/agent-bun-runtime 0.2.1 (was 0.2.0); the starters are
+    unchanged.
+  - Tests: the CLI doctor goldens no longer depend on the recording host's
+    user name, and the real-scope tests skip where the user manager does not
+    move a process into a new scope (CI runners); the checks are unchanged.
   - Linux only: on macOS and Windows the hooks exit 0 and no Bun is
     downloaded. Under Claude Code on Windows the hook line now starts a
     shell per hook; without Git Bash it may show a hook error (not tried),

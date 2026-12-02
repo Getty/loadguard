@@ -123,6 +123,8 @@ export function decode(e: Enc | undefined): Buffer {
 const UID = process.getuid?.() ?? -1;
 const USER = loadLibc()?.userName(UID) ?? process.env["USER"] ?? "";
 const UMASK = process.umask();
+/** The user of the recording run, the name of the linger file in the CliDoctor trees (their stdout says @USER@). */
+const RECORDED_USER = "frank";
 
 /** Where the tokens of one call point: @T<n>@ a fresh directory each (removed after the call), @REPO@, @UID@, @USER@. */
 class Places {
@@ -176,7 +178,11 @@ function expected(id: string, rel: string, places: Places, out: Map<string, Entr
   const o = node(id);
   if (o.d !== undefined) {
     if (rel !== "") out.set(rel, { kind: "d", mode: modeOf(o, true), plain: o.mode === undefined, data: Buffer.alloc(0), id });
-    for (const [name, child] of Object.entries(o.d)) expected(child, rel === "" ? name : rel + "/" + name, places, out);
+    for (const [recorded, child] of Object.entries(o.d)) {
+      // The recording host's user owns the linger file of its trees: here it is this run's user.
+      const name = rel.endsWith("var/lib/systemd/linger") && recorded === RECORDED_USER && USER !== "" ? USER : recorded;
+      expected(child, rel === "" ? name : rel + "/" + name, places, out);
+    }
   } else if (o.l !== undefined) {
     out.set(rel, { kind: "l", mode: 0, plain: true, data: places.bytes(decode(o.l)), id });
   } else if (o.p !== undefined) {

@@ -3,7 +3,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { controllersPath, findBusctl } from "../scope.js";
+import { controllersPath, findBusctl, startScope, waitAttached } from "../scope.js";
 
 export const ROOT = join(import.meta.dir, "..", "..");
 export const FIXTURES = join(ROOT, "t", "fixtures");
@@ -139,16 +139,36 @@ export function reason(root: string, command: string, env: Record<string, string
   return hso["permissionDecisionReason"] ?? "";
 }
 
-/** busctl if a real --user scope can be made here, else null. */
+/**
+ * busctl if a real --user scope can be made here, else null. A bus socket and
+ * a delegated memory controller are not enough (a CI runner has both, and its
+ * user manager still does not move a process into a new scope): one throwaway
+ * scope around a `sleep` is made and must take its process, as confinement
+ * needs it. The probe runs once per test process.
+ */
+let probed: string | null | undefined;
 export function realScopeBusctl(): string | null {
+  if (probed === undefined) probed = probeScopeBusctl();
+  return probed;
+}
+
+function probeScopeBusctl(): string | null {
   const runtime = process.env["XDG_RUNTIME_DIR"] ?? "";
   const busctl = findBusctl(process.env);
   if (busctl === null || runtime === "" || !existsSync(join(runtime, "bus"))) return null;
   try {
     const uid = process.getuid?.() ?? -1;
-    return readFileSync(controllersPath(uid), "utf8").split(/\s+/).includes("memory") ? busctl : null;
+    if (!readFileSync(controllersPath(uid), "utf8").split(/\s+/).includes("memory")) return null;
   } catch {
     return null;
+  }
+  const sleeper = Bun.spawn(["sleep", "30"], { stdio: ["ignore", "ignore", "ignore"] });
+  try {
+    const name = `loadguard-probe-${sleeper.pid}.scope`;
+    return startScope(busctl, name, [sleeper.pid], [["MemoryMax", 64n << 20n]], "loadguard: unit test probe") &&
+      waitAttached("", sleeper.pid, name, 3) ? busctl : null;
+  } finally {
+    sleeper.kill(9);
   }
 }
 
