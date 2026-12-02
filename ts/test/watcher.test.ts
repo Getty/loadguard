@@ -125,6 +125,10 @@ describe("dist/watch.js on a real scope", () => {
       if (!attachedFirst) {
         let cg = "?";
         try { cg = readFileSync(`/proc/${claude.pid}/cgroup`, "utf8").trim(); } catch { /* gone */ }
+        let comm = "?", exe = "?";
+        try { comm = readFileSync(`/proc/${claude.pid}/comm`, "utf8").trim(); exe = require("node:fs").readlinkSync(`/proc/${claude.pid}/exe`); } catch { /* gone */ }
+        const again = attach(busctl, name, [claude.pid]);
+        console.error(`DIAG comm=${comm} exe=${exe} reattach=${again} cgroupAfter=${(() => { try { return readFileSync(`/proc/${claude.pid}/cgroup`, "utf8").trim(); } catch { return "?"; } })()}`);
         console.error(`DIAG attach failed: pid=${claude.pid} cgroup=${cg}\n${systemctl("status", name)}\n${systemctl("list-units", "--all", "--no-legend", "loadguard-*")}`);
       }
       expect(attachedFirst).toBe(true);
