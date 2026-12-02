@@ -3,7 +3,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { controllersPath, findBusctl, startScope, waitAttached } from "../scope.js";
+import { CONFIRM_S, controllersPath, findBusctl, startScope, waitAttached } from "../scope.js";
 
 export const ROOT = join(import.meta.dir, "..", "..");
 export const FIXTURES = join(ROOT, "t", "fixtures");
@@ -144,7 +144,8 @@ export function reason(root: string, command: string, env: Record<string, string
  * a delegated memory controller are not enough (a CI runner has both, and its
  * user manager still does not move a process into a new scope): one throwaway
  * scope around a `sleep` is made and must take its process, as confinement
- * needs it. The probe runs once per test process.
+ * needs it, and within the same CONFIRM_S the tests wait. The probe runs once
+ * per test process; LOADGUARD_PROBE_DEBUG=1 prints what it saw.
  */
 let probed: string | null | undefined;
 export function realScopeBusctl(): string | null {
@@ -165,8 +166,18 @@ function probeScopeBusctl(): string | null {
   const sleeper = Bun.spawn(["sleep", "30"], { stdio: ["ignore", "ignore", "ignore"] });
   try {
     const name = `loadguard-probe-${sleeper.pid}.scope`;
-    return startScope(busctl, name, [sleeper.pid], [["MemoryMax", 64n << 20n]], "loadguard: unit test probe") &&
-      waitAttached("", sleeper.pid, name, 3) ? busctl : null;
+    const t0 = performance.now();
+    const started = startScope(busctl, name, [sleeper.pid], [["MemoryMax", 64n << 20n]], "loadguard: unit test probe");
+    // The tests wait CONFIRM_S for the move, as confinement does: the probe
+    // must see it within the same time, or the tests would fail here.
+    const attached = started && waitAttached("", sleeper.pid, name, CONFIRM_S);
+    if (process.env["LOADGUARD_PROBE_DEBUG"] !== undefined) {
+      const late = attached ? true : started && waitAttached("", sleeper.pid, name, 10);
+      let cg = "?";
+      try { cg = readFileSync(`/proc/${sleeper.pid}/cgroup`, "utf8").trim(); } catch { /* gone */ }
+      console.error(`probe: started=${started} attached=${attached} later=${late} after ${Math.round(performance.now() - t0)} ms, cgroup ${cg}`);
+    }
+    return attached ? busctl : null;
   } finally {
     sleeper.kill(9);
   }
