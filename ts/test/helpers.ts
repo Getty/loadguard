@@ -163,7 +163,13 @@ function probeScopeBusctl(): string | null {
   } catch {
     return null;
   }
-  const sleeper = Bun.spawn(["sleep", "30"], { stdio: ["ignore", "ignore", "ignore"] });
+  // The tests move a process whose executable is a symlink named claude (the
+  // fake session). Some hosts move a plain sleep but not that one, so the
+  // probe takes the same shape.
+  const probeDir = mkdtempSync(join(tmpdir(), "loadguard-probe-"));
+  const fake = join(probeDir, "claude");
+  symlinkSync(Bun.which("sleep") as string, fake);
+  const sleeper = Bun.spawn([fake, "30"], { stdio: ["ignore", "ignore", "ignore"] });
   try {
     const name = `loadguard-probe-${sleeper.pid}.scope`;
     const t0 = performance.now();
@@ -180,6 +186,7 @@ function probeScopeBusctl(): string | null {
     return attached ? busctl : null;
   } finally {
     sleeper.kill(9);
+    rmSync(probeDir, { recursive: true, force: true });
   }
 }
 
