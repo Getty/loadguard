@@ -1,6 +1,8 @@
 Revision history for loadguard
 
 {{$NEXT}}
+
+0.2.2     2026-12-03 00:16:40Z
   - The Claude Code plugin takes its version from the commit, so every push
     to main reaches marketplace users with auto-update.
   - The hooks and the CLI run as TypeScript bundles on a pinned Bun 1.4.5,
