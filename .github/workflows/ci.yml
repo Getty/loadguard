@@ -72,24 +72,7 @@ jobs:
       # Typecheck, the bun:test suite, dist/ against a fresh build on this
       # machine. After the render, so that the suite's own comparison of the
       # starters runs instead of skipping.
-      # TEMPORARY diagnosis (k24 follow-up): what the runner's user manager does
-      # with a transient scope. Remove with LOADGUARD_PROBE_DEBUG below.
-      - name: Diagnose the user manager (temporary)
-        run: |
-          echo "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR-}"; id; cat /proc/self/cgroup
-          ls -l "${XDG_RUNTIME_DIR-/nonexistent}/bus" || true
-          systemctl --user is-system-running || true
-          cat "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers" || true
-          sleep 30 & p=$!
-          n=diag-$p.scope
-          busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "$n" fail 2 PIDs au 1 $p Description s diag 0 || true
-          for i in 1 2 3 4 5 6 7 8 9 10; do cat /proc/$p/cgroup; sleep 0.5; done
-          systemctl --user status "$n" --no-pager || true
-          kill $p || true
-
       - name: make test
-        env:
-          LOADGUARD_PROBE_DEBUG: "1"
         run: make test 2>&1 | tee "$RUNNER_TEMP/test.log"
 
       # Green only when every test file ran. The real-scope tests skip

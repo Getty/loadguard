@@ -10,7 +10,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, symlinkSync }
 import { join } from "node:path";
 import { attach, startScope, waitAttached } from "../scope.js";
 import { forceLockImpl, lockFile } from "../lock.js";
-import { addProcess, baseEnv, cleanup, driver, gone, realScopeBusctl, ROOT, systemctl, tempDir, write } from "./helpers.js";
+import { addProcess, baseEnv, cleanup, driver, gone, realScopeBusctl, ROOT, tempDir, write } from "./helpers.js";
 
 afterAll(cleanup);
 
@@ -121,17 +121,7 @@ describe("dist/watch.js on a real scope", () => {
     let watcher: ReturnType<typeof Bun.spawn> | null = null;
     try {
       expect(startScope(busctl, name, [claude.pid], [["MemoryMax", 64n << 20n]], "loadguard: unit test")).toBe(true);
-      const attachedFirst = waitAttached("", claude.pid, name);
-      if (!attachedFirst) {
-        let cg = "?";
-        try { cg = readFileSync(`/proc/${claude.pid}/cgroup`, "utf8").trim(); } catch { /* gone */ }
-        let comm = "?", exe = "?";
-        try { comm = readFileSync(`/proc/${claude.pid}/comm`, "utf8").trim(); exe = require("node:fs").readlinkSync(`/proc/${claude.pid}/exe`); } catch { /* gone */ }
-        const again = attach(busctl, name, [claude.pid]);
-        console.error(`DIAG comm=${comm} exe=${exe} reattach=${again} cgroupAfter=${(() => { try { return readFileSync(`/proc/${claude.pid}/cgroup`, "utf8").trim(); } catch { return "?"; } })()}`);
-        console.error(`DIAG attach failed: pid=${claude.pid} cgroup=${cg}\n${systemctl("status", name)}\n${systemctl("list-units", "--all", "--no-legend", "loadguard-*")}`);
-      }
-      expect(attachedFirst).toBe(true);
+      expect(waitAttached("", claude.pid, name)).toBe(true);
       const env = baseEnv({ XDG_RUNTIME_DIR: join(tmp, "run"), XDG_STATE_HOME: join(tmp, "state") });
       const argv = [process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", WATCH_JS, String(claude.pid)];
       watcher = Bun.spawn(argv, { env, stdio: ["ignore", "ignore", "ignore"], detached: true });
