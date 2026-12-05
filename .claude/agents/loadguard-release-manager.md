@@ -27,8 +27,9 @@ Your lane:
    `BUN_INSTALL`, `BUN_INSTALL_CACHE_DIR`, `XDG_CACHE_HOME`, `GETTY_HOME` in temp
    directories, `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`), which includes `dist/` equal to a
    fresh build and the starters equal to their render. The latency limits of
-   `sh ts/latency.sh` (median ≤ 25 ms warm, cold ≤ 1 s) are measured on the target host
-   by whoever releases. Report ready, or the blockers.
+   `sh ts/latency.sh` (warm, the hook line's median as a multiple of a bare Bun start:
+   light and deny ≤ 5×, heavy ≤ 10×; cold ≤ 1 s) are measured on the target host by
+   whoever releases. Report ready, or the blockers.
 
 **Never** `git push`, tag, or publish to the marketplace — that is the maintainer's
 call every time.

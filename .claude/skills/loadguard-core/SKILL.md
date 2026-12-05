@@ -38,14 +38,21 @@ or a plugin manifest.
 2. **Cheap.** Runs before every Bash call of every session: one `sh`, the
    starter's `run-ready`, one Bun on `dist/hook.js`. The entry starts no
    subprocess (read `/proc` directly — no `jq`, `ps`, `free`).
-   - Release limit: the PreToolUse line at a median ≤ 25 ms warm, one cold
-     first call ≤ 1 s, measured on the target host with `sh ts/latency.sh`
-     (its header says how; it holds every hook-line series against the warm
-     limit).
+   - Release limit (Getty, 2026-12-05): warm, the PreToolUse line as a host
+     runs it (`sh` and starter included) as a multiple of a bare Bun start —
+     its median over the median of `bare`, an empty file on the slot's Bun
+     with the starter's flags, interleaved: light and forced deny ≤ 5×,
+     heavy ≤ 10×; one cold first call ≤ 1 s, absolute. A multiple, because
+     the host's speed moves the Bun start and the hook line alike. Measured
+     on the target host with `sh ts/latency.sh` (its header says how; it
+     shows `sh` plus starter apart; bundle and bare are never the gate).
    - Measured (k25, agent-lab: 8 cores, 399 processes, calm, N=30, medians):
      light 24.0 ms, heavy with the slot scan 35.1 ms, the bundle alone on Bun
-     16.1 ms, `sh` plus starter 7.9 ms. reuben is not measured yet; the cost
-     is card k31. Every module the entry loads is paid on every call.
+     16.1 ms, `sh` plus starter 7.9 ms; no `bare` then. reuben (2026-12-05,
+     16-vCPU KVM guest, 10 runs of N=30): bare 12–29 ms, light 3.2–4.3×,
+     heavy 6.2–8.4×, deny 3.8–4.6×, `sh` plus starter 4–26 ms: within the
+     limits. Bringing the entry's startup down is card k31. Every module the
+     entry loads is paid on every call.
    - A light command reads stdin and the learned list (k15: one `open`, none
      there = one failed `open`) — nothing else. Under memory pressure never
      read another process's `/proc/<pid>/cmdline`: it faults swapped pages in

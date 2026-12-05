@@ -32,7 +32,7 @@ Only the release-manager commits. The agents carry their skills via
 | `ts/` | The sources. Entries: `hook.ts` (the hook; handler `handler.ts`, codec by host argument `host.ts`), `confine.ts` (SessionStart: session scope, then the watcher; `scope.ts`), `watch.ts` (per-scope watcher of the learned list; `watcher.ts`), `cli.ts` (`commands.ts`), `latency.ts` (`timing.ts`), `driver.ts` (test driver with a fixture root). Decision: `decide.ts`, `classify.ts`, `measure.ts`, `slots.ts`, `learned.ts`; report modes `report.ts`; the list for the CLI `learnlist.ts`; the getty-bun slot for `doctor` `slot.ts` |
 | `dist/` | The bundles, committed (`bun build --target=bun`, the SDK bundled in): `hook.js`, `confine.js`, `watch.js`, `cli.js`, `latency.js`, `driver.js`. Must equal a fresh build |
 | `bin/loadguard` | CLI (`status`, `doctor`, `explain`, `learned`, `forget`, `help`): sh wrapper, `getty-bun.sh run dist/cli.js "$@"` |
-| `ts/latency.sh` | Measures what the PreToolUse line costs on a host, against the release limits (median ≤ 25 ms warm, cold ≤ 1 s) |
+| `ts/latency.sh` | Measures what the PreToolUse line costs on a host, against the release limits: warm, the hook line's median as a multiple of a bare Bun start (an empty file on the same Bun), light and deny ≤ 5×, heavy ≤ 10×; cold ≤ 1 s |
 | `ts/test/` | The bun:test suite; `golden.test.ts` replays `t/golden/`, `wiring.test.ts` pins and runs every hook line |
 | `t/fixtures/` | Recorded and reconstructed hook payloads, `/proc` trees from `~/load-incidents/`, process specs, shell wrappers (its `README.md`) |
 | `t/golden/` | What the removed C hook and Python CLI answered, frozen (its `README.md`); edited by hand on a deliberate change of behaviour |

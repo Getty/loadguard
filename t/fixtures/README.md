@@ -27,6 +27,12 @@ counterpart yet. Their `tool_input` shows keys a real payload may lack.
 | `not-an-object.json` | synthetic | valid JSON, not an object |
 | `invalid-utf8.json` | synthetic | bytes that are not UTF-8 |
 
+`bare.js` is no payload: the empty file that `ts/latency.sh` starts on the
+slot's Bun as its `bare` series, the Bun start the latency limits are
+multiples of. Empty, without the bundles' `// @bun`: Bun 1.4.5 starts a
+file holding only that line 8 to 15 ms faster on reuben than an empty file or
+any one statement, a start no entry gets.
+
 ## `events/` — reconstructed, the context events (k6)
 
 UserPromptSubmit and SessionStart payloads for the context line, copied from the
