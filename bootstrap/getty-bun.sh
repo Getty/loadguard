@@ -663,6 +663,25 @@ write_installing() {
 # cache.
 # Done here, before the Git Bash forwarding, so the staging probe, the entry and
 # PowerShell's Bun all start with this environment.
+#
+# The user's values are not lost: before the cleanup, each of these variables (and
+# BUN_RUNTIME_TRANSPILER_CACHE_PATH, which is set below) that is set goes to
+# GETTY_BUN_ORIG_<name>, and GETTY_BUN_ENV_SAVED=1 marks the copy (docs/adr/0014). Bun
+# does not read them, and a target the entry starts later (claude, codex) gets the user's
+# environment back from them (the SDK's restoreUserEnv). Only the outermost starter saves:
+# with the marker already set (a nested starter, the Git Bash forwarding into PowerShell)
+# the variables seen here are the cleaned ones.
+if [ -z "${GETTY_BUN_ENV_SAVED+set}" ]; then
+  for _n in BUN_OPTIONS BUN_INSPECT_PRELOAD BUN_INSPECT BUN_INSPECT_CONNECT_TO NODE_PATH \
+    NODE_COMPILE_CACHE BUN_INTERNAL_WEBVIEW_HOST BUN_RUNTIME_TRANSPILER_CACHE_PATH; do
+    # the names are the literals above, so eval sees no outside text
+    if eval "[ -n \"\${$_n+set}\" ]"; then
+      eval "GETTY_BUN_ORIG_$_n=\$$_n; export GETTY_BUN_ORIG_$_n"
+    fi
+  done
+  GETTY_BUN_ENV_SAVED=1
+  export GETTY_BUN_ENV_SAVED
+fi
 unset BUN_OPTIONS BUN_INSPECT_PRELOAD BUN_INSPECT BUN_INSPECT_CONNECT_TO NODE_PATH \
   NODE_COMPILE_CACHE BUN_INTERNAL_WEBVIEW_HOST
 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
@@ -801,6 +820,6 @@ fi
 # --config=/dev/null replaces bunfig.toml (preload, [define]) with an empty config; a
 # missing --config file would exit 1 like an entry, and /dev/null exists everywhere,
 # with nothing to create. --no-env-file skips .env, .env.local, .env.<NODE_ENV>.
-# BUN_OPTIONS and the variables beside it are unset in main. Entry arguments follow the
+# BUN_OPTIONS and the variables beside it are unset in main (kept as GETTY_BUN_ORIG_*). Entry arguments follow the
 # entry path untouched.
 exec "$slot/bin/bun" --no-install --config=/dev/null --no-env-file "$root/$entry" "$@"

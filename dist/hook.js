@@ -213,8 +213,8 @@ function inputError(message, cause) {
 }
 async function readJsonObject(stream, options = {}) {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_INPUT_BYTES;
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
-    throw new RangeError(`maxBytes must be a positive integer, got ${maxBytes}`);
+  if (maxBytes !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(maxBytes) || maxBytes < 1)) {
+    throw new RangeError(`maxBytes must be a positive integer or Infinity, got ${maxBytes}`);
   }
   const reader = stream.getReader();
   try {
@@ -2330,13 +2330,17 @@ function handlerFor(root) {
     return reason === null ? NOTHING : { kind: "tool-permission", decision: "deny", reason: text(reason) };
   };
 }
+function hookOptions(argv, root) {
+  const codec = codecFor(argv[0]);
+  return codec === undefined ? null : { codec, handler: handlerFor(root), onFailure: "silent", maxInputBytes: MAX_PAYLOAD };
+}
 async function runHook(host, root, io = {}) {
-  const codec = codecFor(host);
-  if (codec === undefined) {
+  const options = hookOptions(host === undefined ? [] : [host], root);
+  if (options === null) {
     await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(unknownHost(host));
     return 0;
   }
-  return main({ ...io, codec, handler: handlerFor(root), onFailure: "silent", maxInputBytes: MAX_PAYLOAD });
+  return main({ ...io, ...options });
 }
 
 // ts/hook.ts
