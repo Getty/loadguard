@@ -38,8 +38,9 @@ Installing a half-built PreToolUse hook on Bash can wedge every session on the h
 
 ## Hazards — this host is the patient
 
-- **reuben has 4 cores, ~8 GB RAM, 3.2 GB zram + 8 GB swapfile** and has been
-  power-cycled repeatedly under memory thrash (evidence: `~/load-incidents/`). Never
+- **reuben is a KVM guest with 16 vCPUs, 62 GB RAM, 25 GB zram + 8 GB swapfile**
+  (measured 2026-12-05). With 4 cores and ~8 GB it was power-cycled repeatedly
+  under memory thrash (evidence: `~/load-incidents/`). Never
   produce real memory or CPU pressure to test loadguard — use fixtures from the incident
   snapshots.
 - **A PreToolUse hook on Bash runs before every shell call of every session.** One that

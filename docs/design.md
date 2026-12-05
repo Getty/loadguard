@@ -2,7 +2,10 @@
 
 Plugin for Claude Code and Codex (Getty marketplace) that **measures and limits the
 load AI processes put on the host, and reports it back to the AI**, so it can steer against
-it itself. Target host first: `reuben` (4 cores, ~8 GB RAM; swap = 3.2 GB zram0 + 8 GB `/swapfile`).
+it itself. Target host first: `reuben`, measured 2026-12-05 a KVM guest with 16 vCPUs,
+62 GB RAM, swap = 25 GB zram0 + 8 GB `/swapfile`. The incidents in `~/load-incidents/`
+and the calibration below are from its earlier setup: 4 cores, ~8 GB RAM, 3.2 GB zram0
++ 8 GB `/swapfile`.
 
 **How to read this document.** The sections "Implemented (kN)" record each stage as
 it was decided, built and measured. Until 2026-12-01 (k30) the hook was a C binary and
@@ -184,8 +187,8 @@ running), `ts/measure.ts`, `ts/slots.ts`; tests `ts/test/decide.test.ts`,
   `LOADGUARD_PSI_FULL` **10** (memory `full avg10` in %),
   `LOADGUARD_SWAP_USED` **90** (total swap used in %),
   `LOADGUARD_HEAVY_SLOTS` **`max(1, nproc/2)`** (CPUs of the affinity, like `nproc`;
-  reuben: 2). `LOADGUARD_THROTTLE=0` — exactly `0` only — switches to pure
-  pass-through.
+  reuben: 8 since 2026-12-05, 2 on its earlier 4 cores). `LOADGUARD_THROTTLE=0` —
+  exactly `0` only — switches to pure pass-through.
 - **Derivation** from the 54 snapshots (k2; the Python test that rebuilt each as a
   `/proc` tree and checked the decision went with k30 — the golden `Calibration` replays
   the three excerpts committed in `t/fixtures/incidents/`):
@@ -867,7 +870,8 @@ conservative for 8 GB / 4 cores.
 
 A repo of its own, later an entry in `~/dev/marketplace` (`Getty/marketplace`), like
 `briefing`. The hook runs before **every** Bash call of all sessions; its release
-limit is a median of 25 ms warm and 1 s for a cold first call (below).
+limit is, warm, a multiple of a bare Bun start (medians: light and deny 5×,
+heavy 10×), and 1 s for a cold first call (below).
 
 ### Language and build (decided 2026-11-27, replaces 2026-09-26)
 
@@ -877,7 +881,7 @@ manager on the user's machine; the plugin ships its bundles.
 
 - **Pin:** `package.json` → `gettyBun` (`contractVersion` 1, `bunVersion` 1.4.5,
   `platforms: ["linux"]`). `bootstrap/getty-bun.sh` and `getty-bun.ps1` are byte
-  copies of the `getty-bun-install` render of agent-bun-runtime v0.2.1 and carry the
+  copies of the `getty-bun-install` render of agent-bun-runtime v0.3.0-rc.2 and carry the
   same pin with the archives' checksums; a test compares copy and render, another
   the pin block with `package.json`. They are never edited by hand.
 - **The starter is the only installer.** `run <entry>` installs the pinned Bun if
@@ -893,7 +897,7 @@ manager on the user's machine; the plugin ships its bundles.
   the watcher), `dist/watch.js`, `dist/cli.js` (behind `bin/loadguard`),
   `dist/latency.js` (behind `ts/latency.sh`), `dist/driver.js` (tests only).
   Built with `bun build --target=bun` from `ts/`, the SDK
-  `@getty/agent-bun-runtime` 0.2.1 (exact pin, a dev dependency) bundled in.
+  `@getty/agent-bun-runtime` 0.3.0-rc.1 (exact pin, a dev dependency) bundled in.
   **`dist/` is committed** and `make test` fails when it differs from a fresh
   build: a plugin directory is a checkout, and what runs must be what was
   reviewed.
@@ -924,9 +928,18 @@ Getty's decisions (2026-11-27, L1–L6 of the port plan):
   cannot open a starter file that is gone (dash: exit 2) — a session that
   outlives its plugin directory would otherwise have every Bash call blocked.
 - **L3, the cost is a release gate.** The release waits for a measurement on
-  reuben: PreToolUse line **median ≤ 25 ms warm, one cold first call ≤ 1 s**
+  reuben. Warm, the PreToolUse line as a host runs it, `sh` and starter
+  included, is held as a **multiple of a bare Bun start**: the median of a
+  series over the median of `bare`, an empty file on the slot's Bun with the
+  starter's flags, measured interleaved with it — **light and forced deny
+  ≤ 5×, heavy ≤ 10×**. Cold, **one first call ≤ 1 s**, absolute
   (`sh ts/latency.sh`, k25; `cold` after a page cache drop, which the script
-  never does on its own). Not measured yet; the figures so far are below.
+  never does on its own). The script shows `sh` plus starter apart. Decided by
+  Getty on 2026-12-05, replacing an absolute median ≤ 25 ms, which the Bun
+  start alone nearly filled on reuben; a fixed added time (20/80 ms) was
+  tried the same day and dropped, because reuben's speed swings by a factor
+  of two from run to run and the added time with it, the multiple far less.
+  reuben 2026-12-05: within the limits (below).
 - **L4, Linux only.** `gettyBun.platforms` (0.2.0) makes the starter exit 0 on any
   other system, before it looks for a Bun: nothing is downloaded on macOS just to
   answer "no decision". Codex gets `"commandWindows": "exit 0"`. Claude Code has no
@@ -974,9 +987,21 @@ Cost. agent-lab, 8 cores, calm; medians in ms, process start included.
 - Peak RSS (plan, P2): the C hook about 1 MB, the bundle on Bun about 20 MB, through
   the starter about 28 MB. A Bun idling on a 2 s tick, as the watcher does: 16 MB
   resident, of which 1.9 MB anonymous, the rest the shared executable.
-- The light path sits at the limit and the heavy path over it, on a faster
-  machine than reuben; `ts/latency.sh` holds every hook-line series against the
-  warm limit (the script's choice, not decided). Under memory pressure the Bun
+- reuben, 2026-12-05 (16-vCPU KVM guest, Xeon E5-2650 without AVX2, so Bun's
+  baseline build; 335 processes, load 2.5–4.4, no memory pressure; 10 runs of
+  N=30, medians): bare 12–29 ms; light 46–104 ms, 3.2–4.3× bare; heavy
+  87–195 ms, 6.2–8.4×; forced deny 49–120 ms, 3.8–4.6×; the bundle 2.7–3.1×;
+  `sh` plus starter 4–26 ms. Within the limits in every run. The host's speed
+  swings by a factor of two between back-to-back runs (CPU time follows wall
+  time, steal near 0): the added time swings with it (light 32–76 ms), the
+  multiple far less. Twice the entry's cost (bundle minus bare, 42 ms in one
+  run) would take light to 5.8× and deny to 6.3×, over the limit.
+  The empty file holds not a byte: Bun 1.4.5 starts a file holding only
+  `// @bun` 8 to 15 ms faster than an empty file or any one statement.
+- `ts/latency.sh` holds the multiple of light, heavy and deny against their
+  limits (decided 2026-12-05); the bundle and bare are never the gate. On
+  agent-lab the absolute medians sat at and over the old 25 ms; `bare` was not
+  measured there yet. Under memory pressure the Bun
   binary may first have to be read back in, exactly when the guard counts — hence
   the cold limit. Bringing the entry's startup down is k31.
 - The bundles carry `// @bun` and need no transpiling: nothing is written into

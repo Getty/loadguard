@@ -1,6 +1,11 @@
 #!/bin/sh
 # Measure what the PreToolUse hook costs on this host (k25), against the
-# release limits: median <= 25 ms warm, one cold first call <= 1 s.
+# release limits (Getty, 2026-12-05). Warm, the hook line as a host runs it,
+# sh and the starter included, as a multiple of a bare Bun start: median of
+# light and of deny <= 5 x the median of `bare`, heavy <= 10 x. Cold, one
+# first call <= 1 s. A multiple, not a fixed time: the Bun start is the
+# host's, and on reuben the host's speed swings by a factor of two from one
+# run to the next, the hook line with it.
 #
 #   sh ts/latency.sh [N] [json] [install] [cold [drop]] [force]
 #
@@ -12,8 +17,9 @@
 #   drop     with cold, as root: drop the page cache first (see below)
 #   force    measure although memory is under pressure
 #
-# Needs only the checkout: bootstrap/getty-bun.sh, dist/, hooks/hooks.json
-# and t/fixtures/bash-plain.json. No dev dependencies, no Bun on PATH.
+# Needs only the checkout: bootstrap/getty-bun.sh, dist/, hooks/hooks.json,
+# t/fixtures/bash-plain.json and t/fixtures/bare.js. No dev dependencies, no
+# Bun on PATH.
 #
 # The store. The Bun is the slot of the store the starter finds: $GETTY_HOME
 # if set, else ~/.getty, the one the installed plugin's hooks use. Without
@@ -32,11 +38,16 @@
 #           reported as not measured. No load is produced to get one.
 #   bundle  dist/hook.js directly on the slot's Bun, no sh, no starter:
 #           light minus bundle is what sh and the starter cost
+#   bare    t/fixtures/bare.js, an empty file, on the slot's Bun with the
+#           flags the starter starts an entry with: the baseline
 # N calls each after one unmeasured call, interleaved; min, median, p90
-# and max in ms. Timing: dash has no clock, so the warm series are timed
-# by dist/latency.js (ts/timing.ts) on the slot's Bun, Bun.nanoseconds()
-# around each spawn. The verdict holds every hook-line series against the
-# warm limit.
+# and max in ms, and per series what it adds (its median minus the median
+# of bare) and its multiple of bare (its median over that of bare); sh and
+# the starter apart, light minus bundle. Timing: dash has no clock, so the
+# warm series are timed by dist/latency.js (ts/timing.ts) on the slot's
+# Bun, Bun.nanoseconds() around each spawn. The verdict holds the multiple
+# of light, heavy and deny against their limits; bundle and bare are never
+# the gate.
 #
 # cold. The one call is timed by this script from /proc/uptime (read with
 # the shell's own `read`, 10 ms steps), because any Bun started before it
@@ -104,7 +115,7 @@ esac
 root=$(CDPATH='' cd -- "$dir/.." 2>/dev/null && pwd) || stop "cannot locate the checkout of $0"
 starter=$root/bootstrap/getty-bun.sh
 payload=$root/t/fixtures/bash-plain.json
-for f in "$starter" "$payload" "$root/dist/hook.js" "$root/dist/latency.js" "$root/hooks/hooks.json"; do
+for f in "$starter" "$payload" "$root/t/fixtures/bare.js" "$root/dist/hook.js" "$root/dist/latency.js" "$root/hooks/hooks.json"; do
   [ -r "$f" ] || stop "$f is missing: this needs the whole checkout"
 done
 

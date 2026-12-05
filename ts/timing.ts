@@ -1,13 +1,34 @@
 // The latency measurement behind ts/latency.sh (k25): the PreToolUse line of
 // hooks/hooks.json as a host runs it, one call at a time, against the
-// recorded payload; statistics, the verdict against the release limits and
-// the report. Nothing here produces load: every call is one short process,
-// the next starts when it has ended.
+// recorded payload, and a bare Bun start beside it; statistics, the verdict
+// against the release limits and the report. Nothing here produces load:
+// every call is one short process, the next starts when it has ended.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The release limits (L3): the hook line's median warm, and one first call cold. */
-export const LIMITS = { warmMedianMs: 25, coldMs: 1000 } as const;
+/**
+ * The release limits (L3, Getty 2026-12-05): warm, a hook-line series' median
+ * as a multiple of the median of `bare`, measured interleaved; cold, one
+ * first call, absolute. The hook line is measured as a host runs it, sh and
+ * the starter included. A multiple, not a fixed time: the Bun start is the
+ * host's, and on reuben the host's speed swings by a factor of two from one
+ * run to the next, the hook line with it.
+ */
+export const LIMITS = { timesBare: { light: 5, heavy: 10, deny: 5 }, coldMs: 1000 } as const;
+
+/** The series the verdict holds against LIMITS.timesBare, in report order. */
+const GATED = ["light", "heavy", "deny"] as const;
+
+/** Bun's flags as the starter starts an entry (its last line, "exec"): the bundle and the bare series. */
+export const BUN_FLAGS = ["--no-install", "--config=/dev/null", "--no-env-file"] as const;
+
+/**
+ * The bare series' script under the checkout: an empty file. Not even the
+ * bundles' `// @bun`: Bun 1.4.5 starts a file holding only that line 8 to
+ * 15 ms faster on reuben than an empty file or any one statement, a start no
+ * entry gets.
+ */
+export const BARE = ["t", "fixtures", "bare.js"] as const;
 
 export const USAGE = "usage: latency.js <n 1..1000> text|json none|<cold ms> as-found|dropped\n";
 
@@ -58,8 +79,11 @@ export function stats(ms: number[]): Stats {
 export type Answer = "pass" | "deny";
 
 export interface Series {
-  /** light, heavy, deny: the hook line; bundle: dist/hook.js on the slot's Bun, no starter */
-  name: "light" | "heavy" | "deny" | "bundle";
+  /**
+   * light, heavy, deny: the hook line; bundle: dist/hook.js on the slot's Bun,
+   * no starter; bare: an empty file on the slot's Bun, the baseline
+   */
+  name: "light" | "heavy" | "deny" | "bundle" | "bare";
   what: string;
   /** null: not measured, `why` says it */
   stats: Stats | null;
@@ -85,11 +109,28 @@ export interface Verdict {
   over: string[];
 }
 
-/** Every measured hook-line series against the warm median, the cold call against its limit. */
+function medianOf(r: Result, name: Series["name"]): number | null {
+  return r.series.find((s) => s.name === name)?.stats?.median ?? null;
+}
+
+/** A series' median minus the bare Bun's, to 0.1 ms; null: either not measured. */
+export function added(r: Result, name: Series["name"]): number | null {
+  const m = medianOf(r, name), bare = medianOf(r, "bare");
+  return m === null || bare === null ? null : round(m - bare);
+}
+
+/** A series' median over the bare Bun's, to 0.01; null: either not measured, or bare not above 0. */
+export function timesBare(r: Result, name: Series["name"]): number | null {
+  const m = medianOf(r, name), bare = medianOf(r, "bare");
+  return m === null || bare === null || bare <= 0 ? null : Math.round((m / bare) * 100) / 100;
+}
+
+/** Every measured hook-line series as a multiple of a bare Bun start against its limit, the cold call against its own. */
 export function verdict(r: Result): Verdict {
-  const over: string[] = r.series
-    .filter((s) => s.name !== "bundle" && s.stats !== null && s.stats.median > LIMITS.warmMedianMs)
-    .map((s) => s.name);
+  const over: string[] = GATED.filter((name) => {
+    const t = timesBare(r, name);
+    return t !== null && t > LIMITS.timesBare[name];
+  });
   if (r.cold !== null && r.cold.ms > LIMITS.coldMs) over.push("cold");
   return { ok: over.length === 0, over };
 }
@@ -101,12 +142,16 @@ function coldNote(cold: NonNullable<Result["cold"]>): string {
 /** `verdict: PASS …` / `verdict: FAIL …`, no newline. */
 export function verdictLine(r: Result): string {
   const v = verdict(r);
-  const warm = r.series.filter((s) => s.name !== "bundle" && s.stats !== null)
-    .map((s) => `${s.name} ${(s.stats as Stats).median.toFixed(1)} ms`).join(", ");
+  const warm = GATED.flatMap((name) => {
+    const t = timesBare(r, name);
+    return t === null ? [] : [`${name} ${t.toFixed(2)}x (limit ${LIMITS.timesBare[name]}x)`];
+  }).join(", ");
+  const bare = medianOf(r, "bare");
   const cold = r.cold === null
     ? "cold not measured"
     : `cold ${r.cold.ms} ms (limit ${LIMITS.coldMs} ms, ${coldNote(r.cold)})`;
-  return `verdict: ${v.ok ? "PASS" : "FAIL"} on ${r.host}: warm median ${warm} (limit ${LIMITS.warmMedianMs} ms, N=${r.n}); ${cold}` +
+  return `verdict: ${v.ok ? "PASS" : "FAIL"} on ${r.host}: times a bare Bun start ` +
+    `(median ${bare === null ? "not measured" : `${bare.toFixed(1)} ms`}, N=${r.n}): ${warm}; ${cold}` +
     (v.ok ? "" : `; over: ${v.over.join(", ")}`);
 }
 
@@ -116,10 +161,12 @@ export function jsonLine(r: Result): string {
   return JSON.stringify({
     tool: "loadguard-latency", host: r.host, bun: r.bun, binary: r.binary, n: r.n, unit: "ms",
     series: Object.fromEntries(r.series.map((s) =>
-      [s.name, s.stats === null ? { skipped: s.why ?? "" } : { ...s.stats, answer: s.answer }])),
+      [s.name, s.stats === null
+        ? { skipped: s.why ?? "" }
+        : { ...s.stats, ...(s.name === "bare" ? {} : { added: added(r, s.name), times_bare: timesBare(r, s.name) }), answer: s.answer }])),
     starter: r.starterMs,
     cold: r.cold,
-    limits: { warm_median: LIMITS.warmMedianMs, cold: LIMITS.coldMs },
+    limits: { times_bare: LIMITS.timesBare, cold: LIMITS.coldMs },
     verdict: v.ok ? "pass" : "fail",
     over: v.over,
   }) + "\n";
@@ -127,6 +174,7 @@ export function jsonLine(r: Result): string {
 
 const LABELS: Record<Series["name"], string> = {
   light: "hook line, light", heavy: "hook line, heavy", deny: "hook line, forced deny", bundle: "bundle on Bun, light",
+  bare: "bare Bun, empty script",
 };
 
 /** The table, the derived starter cost, the cold call and the verdict line. */
@@ -134,15 +182,16 @@ export function textReport(r: Result): string {
   const pad = (s: string, w: number): string => s.padStart(w);
   const lines = [
     `loadguard latency on ${r.host}: Bun ${r.bun}, ${r.binary}`,
-    `N=${r.n} per series after one unmeasured call, serial, ms`,
-    `${"series".padEnd(24)}${pad("min", 8)}${pad("median", 8)}${pad("p90", 8)}${pad("max", 8)}  answer`,
+    `N=${r.n} per series after one unmeasured call, serial, ms; added: the median minus the bare Bun's, x bare: over it`,
+    `${"series".padEnd(24)}${pad("min", 8)}${pad("median", 8)}${pad("p90", 8)}${pad("max", 8)}${pad("added", 8)}${pad("x bare", 8)}  answer`,
   ];
   for (const s of r.series) {
     const label = LABELS[s.name].padEnd(24);
+    const a = s.name === "bare" ? null : added(r, s.name), t = s.name === "bare" ? null : timesBare(r, s.name);
     lines.push(s.stats === null
       ? `${label}not measured: ${s.why ?? ""}`
       : label + [s.stats.min, s.stats.median, s.stats.p90, s.stats.max].map((x) => pad(x.toFixed(1), 8)).join("") +
-        `  ${s.answer ?? ""} (${s.what})`);
+        pad(a === null ? "" : a.toFixed(1), 8) + pad(t === null ? "" : t.toFixed(2), 8) + `  ${s.answer ?? ""} (${s.what})`);
   }
   lines.push(`sh and starter: ${r.starterMs.toFixed(1)} ms (median light minus median bundle)`);
   if (r.cold !== null) lines.push(`cold first call: ${r.cold.ms} ms, 10 ms steps (${coldNote(r.cold)})`);
@@ -195,8 +244,9 @@ function once(c: Call): { ms: number; answer: Answer } {
 }
 
 /**
- * n calls of every series, interleaved (light, heavy, deny, bundle, light,
- * …) so a drift of the host hits all alike, after one unmeasured call each.
+ * n calls of every series, interleaved (light, heavy, deny, bundle, bare,
+ * light, …) so a drift of the host hits all alike, after one unmeasured call
+ * each.
  * `bun` is the slot's Bun, `root` the plugin checkout.
  */
 export function measure(root: string, bun: string, n: number, environ: Record<string, string | undefined>): Series[] {
@@ -214,7 +264,9 @@ export function measure(root: string, bun: string, n: number, environ: Record<st
     { name: "heavy", what: `${HEAVY}, this host's limits`, argv: line, stdin: heavy, env, allowed: ["pass", "deny"] },
     { name: "deny", what: `${HEAVY}, both limits at 1 %`, argv: line, stdin: heavy, env: { ...env, ...FORCED }, allowed: ["pass", "deny"] },
     { name: "bundle", what: lightCommand, stdin: light, env, allowed: ["pass"],
-      argv: [bun, "--no-install", "--config=/dev/null", "--no-env-file", join(root, "dist", "hook.js"), "claude-code"] },
+      argv: [bun, ...BUN_FLAGS, join(root, "dist", "hook.js"), "claude-code"] },
+    { name: "bare", what: "empty file, the starter's flags", stdin: light, env, allowed: ["pass"],
+      argv: [bun, ...BUN_FLAGS, join(root, ...BARE)] },
   ];
   const series = new Map<Call, { ms: number[]; answers: Set<Answer> }>();
   const skipped: Series[] = [];
@@ -270,6 +322,8 @@ export function main(argv: string[], root: string, bun: string, environ: Record<
     return { rc: 2, stdout: "", stderr: `loadguard latency: not measured: ${e.message}\n` };
   }
   const median = (name: Series["name"]): number => (series.find((s) => s.name === name)?.stats as Stats).median;
+  // Every limit is a multiple of it; a clock too coarse to see a Bun start measures nothing.
+  if (median("bare") <= 0) return { rc: 2, stdout: "", stderr: "loadguard latency: not measured: bare: a median of 0 ms\n" };
   const result: Result = {
     host: hostname(), bun: Bun.version, binary: bun, n: args.n, series,
     starterMs: round(median("light") - median("bundle")),

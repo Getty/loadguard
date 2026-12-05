@@ -52,15 +52,28 @@ export function handlerFor(root: Bytes): HookHandler {
 type Io = Pick<MainOptions, "stdin" | "stdout" | "stderr" | "env" | "cwd">;
 
 /**
+ * What the entry passes to main() for the arguments after it (`[host]`), apart
+ * from the start so that the conformance suite of the SDK's test kit can drive
+ * main() with the handler replaced; null for an unknown host. Fail open and
+ * silent: onFailure "silent", the bound of the C hook.
+ */
+export function hookOptions(argv: readonly string[], root: Bytes): MainOptions | null {
+  const codec = codecFor(argv[0]);
+  return codec === undefined
+    ? null
+    : { codec, handler: handlerFor(root), onFailure: "silent", maxInputBytes: MAX_PAYLOAD };
+}
+
+/**
  * One hook call for host ("claude-code" or "codex"); the exit code, always
  * 0. Fail open and silent: whatever the SDK cannot read or encode, and an
  * unknown host, ends with nothing on stdout and one line on stderr.
  */
 export async function runHook(host: string | undefined, root: Bytes, io: Io = {}): Promise<number> {
-  const codec = codecFor(host);
-  if (codec === undefined) {
+  const options = hookOptions(host === undefined ? [] : [host], root);
+  if (options === null) {
     await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(unknownHost(host));
     return 0;
   }
-  return main({ ...io, codec, handler: handlerFor(root), onFailure: "silent", maxInputBytes: MAX_PAYLOAD });
+  return main({ ...io, ...options });
 }

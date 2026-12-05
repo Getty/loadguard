@@ -213,8 +213,8 @@ function inputError(message, cause) {
 }
 async function readJsonObject(stream, options = {}) {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_INPUT_BYTES;
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
-    throw new RangeError(`maxBytes must be a positive integer, got ${maxBytes}`);
+  if (maxBytes !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(maxBytes) || maxBytes < 1)) {
+    throw new RangeError(`maxBytes must be a positive integer or Infinity, got ${maxBytes}`);
   }
   const reader = stream.getReader();
   try {
