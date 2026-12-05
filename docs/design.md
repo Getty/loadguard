@@ -881,7 +881,7 @@ manager on the user's machine; the plugin ships its bundles.
 
 - **Pin:** `package.json` → `gettyBun` (`contractVersion` 1, `bunVersion` 1.4.5,
   `platforms: ["linux"]`). `bootstrap/getty-bun.sh` and `getty-bun.ps1` are byte
-  copies of the `getty-bun-install` render of agent-bun-runtime v0.3.0-rc.1 and carry the
+  copies of the `getty-bun-install` render of agent-bun-runtime v0.3.0-rc.2 and carry the
   same pin with the archives' checksums; a test compares copy and render, another
   the pin block with `package.json`. They are never edited by hand.
 - **The starter is the only installer.** `run <entry>` installs the pinned Bun if

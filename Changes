@@ -2,6 +2,20 @@ Revision history for loadguard
 
 {{$NEXT}}
 
+1.0.0-rc.3     2026-12-05 17:47:01Z
+  - Beta release candidate for the getty-next marketplace; 1.0.0 follows
+    after the beta.
+  - Starters re-rendered from agent-bun-runtime v0.3.0-rc.2: Bun installs
+    without unzip (Info-ZIP unzip, bsdtar or python3).
+  - ts/latency.sh holds the PreToolUse line, as a host runs it, against a
+    bare Bun start measured beside it (an empty file on the same Bun with
+    the starter's flags): the median of a light command and of a forced
+    deny at most 5 times that of the bare start, of a heavy command at most
+    10 times; the cold first call stays at 1 s. The absolute limit of
+    25 ms is gone: the Bun start is the host's. Table and JSON keep the
+    absolute figures and show, per series, the time added and the multiple
+    of the bare start, and sh plus the starter apart.
+
 1.0.0-rc.1     2026-12-05 03:48:34Z
   - Release candidate for the getty-next marketplace; 1.0.0 follows after the
     test round.

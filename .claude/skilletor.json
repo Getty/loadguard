@@ -10,7 +10,7 @@
     },
     "agent-bun-runtime": {
       "git": "https://github.com/Getty/agent-bun-runtime.git",
-      "ref": "v0.3.0-rc.1",
+      "ref": "v0.3.0-rc.2",
       "path": "skills"
     }
   },
@@ -28,7 +28,9 @@
   },
   "vars": {
     "bun_version": "1.4.5",
-    "bun_platforms": ["linux"]
+    "bun_platforms": [
+      "linux"
+    ]
   },
   "targets": [
     "claude"
