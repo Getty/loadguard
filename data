@@ -1,0 +1,15 @@
+---
+class: standard
+created: 2026-12-05T16:07:34Z
+id: 33
+priority: medium
+status: backlog
+tags:
+- bug
+- output
+title: Bun.write(Bun.stdout) verdirbt umgeleitete Ausgabe über 1-4 KB (latency, cli
+  doctor)
+updated: 2026-12-05T16:07:34Z
+---
+
+Befund agent-developer 2026-12-05, Reproduktion in agent-developer docs/briefs/loadguard-latency-limit.report.md (Nachauftrag): mit >> NUL-Bytes vorn, ohne Append wird Vorhandenes überschrieben. Betroffen ts/latency.ts, ts/cli.ts (loadguard doctor >> log). Hooks nicht (Pipe). Vermutlicher Fix: writeSync(1, ...) aus node:fs. Prüfen, ob das SDK (agent-bun-runtime) denselben Weg nutzt.
