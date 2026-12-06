@@ -2,6 +2,32 @@ Revision history for loadguard
 
 {{$NEXT}}
 
+0.11.0    2026-12-06 06:58:43Z
+  - Install from Getty's marketplace by its https address, which needs no
+    GitHub account and no SSH key: inside Claude Code /plugin marketplace
+    add https://github.com/Getty/marketplace.git, then /plugin install
+    loadguard@getty; under Codex codex plugin marketplace add with the same
+    URL, then codex plugin add loadguard@getty.
+  - Built on @getty/agent-bun-runtime 0.3.0; the starters are re-rendered
+    from it. Installing Bun no longer needs unzip: the starter unpacks it
+    with the first usable of Info-ZIP unzip, bsdtar and python3 (with its
+    zipfile and shutil modules; Debian's python3-minimal alone does not
+    count). With none of them the install fails before the download, with
+    one getty-bun line naming the three; on a minimal system install unzip.
+    Bun stays 1.4.5 and the hook files are unchanged, so Codex asks for no
+    new hook trust.
+  - sh ts/latency.sh measures what the PreToolUse line costs on your host
+    and holds it against a bare Bun start measured beside it: the median of
+    a light command and of a refused one at most 5 times that start, of a
+    heavy command at most 10 times, a cold first call at most 1 s. It shows
+    the absolute figures, the time added and sh plus the starter apart.
+  - README: install from the https address of the marketplace, the tools
+    the Bun download needs, and the hook's cost on Bun instead of the
+    figures of the C hook.
+  - Tests: the runtime's conformance suite runs against the hook for
+    Claude Code and Codex. Decisions, limits, environment variables and the
+    learned list are unchanged.
+
 1.0.0-rc.3     2026-12-05 17:47:01Z
   - Beta release candidate for the getty-next marketplace; 1.0.0 follows
     after the beta.

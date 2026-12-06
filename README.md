@@ -80,7 +80,7 @@ costs nothing per command.
 
 ### Refusing heavy commands
 
-Before every `Bash` call a small C hook looks at the command. Light commands —
+Before every `Bash` call the hook looks at the command. Light commands —
 `git status`, `ls`, `cat`, anything not on the list below and not learned —
 pass at once; the only file the hook reads for them is the learned list
 ([below](#learning-what-is-heavy)). A **heavy** command is refused when
@@ -117,9 +117,12 @@ enough to take that machine down. It says to wait; light commands still run.
 The thresholds come from the 54 snapshots above: memory `full avg10` never
 exceeded 2.03 % in the calm ones and never fell below 45.47 % in the thrashing
 ones; swap stayed at or below 68 % calm and reached 92–100 % thrashing. The
-hook costs about 0.5 ms for a light command and under 5 ms for a heavy one on
-that 4-core machine. Under memory pressure it does not look at other
-processes at all — reading them can itself stall on swap.
+hook runs on Bun, and most of its cost is Bun starting: on an 8-core machine
+the hook line took a median of 24 ms for a light command and 35 ms for a
+heavy one, on a slower 16-vCPU virtual machine 46 to 104 ms for a light one.
+`sh ts/latency.sh` in the plugin's directory measures it on your host. Under
+memory pressure it does not look at other processes at all — reading them
+can itself stall on swap.
 
 ### Learning what is heavy
 
@@ -148,10 +151,11 @@ longest not seen big goes first), and is yours to read and trim:
 `loadguard learned`, `loadguard forget <n>`. The watcher reads two kernel
 files per process (`stat`, `statm`) and a call's command line once, when it
 crosses the limit; it ends as soon as its session does. A full list of 100
-short commands adds about 0.13 ms to the 0.6 ms of a light command. The
-command is read from Claude Code's bash wrapper as recorded (2.1.283); its
-zsh wrapper (`SHELL=zsh`) has not been recorded, and should it differ,
-calls under zsh are not learned.
+short commands added about 0.13 ms to a light command in the earlier C hook;
+on Bun that share has not been measured apart. The command is read from
+Claude Code's bash wrapper as recorded (2.1.283); its zsh wrapper
+(`SHELL=zsh`) has not been recorded, and should it differ, calls under zsh
+are not learned.
 
 ### Telling the model before it tries
 
@@ -218,15 +222,22 @@ The design, with the measurements behind each decision, is in
   manager stops at your last logout and takes its scopes along — including a
   `claude` you left running in `screen` or `tmux`. loadguard therefore does
   not confine without linger.
-- **`sh`, and once the tools to fetch Bun:** `curl` or `wget`, `unzip`,
-  `sha256sum` or `shasum`, `flock` and `mktemp`. loadguard runs on Bun 1.4.5,
-  which it installs itself: the first session start downloads it once (about
-  40 MB, about 100 MB unpacked) from Bun's GitHub releases, checks its
-  SHA-256 and puts it under `~/.getty/runtimes/bun/1.4.5/` (`GETTY_HOME`
-  moves that directory). Other Getty plugins that pin the same version share
-  it. It is never put on your `PATH` and does not touch a Bun you installed
-  yourself. Nothing is compiled on your machine; there is no Python and no
-  C compiler to install any more.
+- **`sh`, and once the tools to fetch Bun:** `curl` or `wget`; to unpack
+  it Info-ZIP `unzip`, `bsdtar` or `python3` (BusyBox's `unzip` does not
+  count, nor a `python3` without its `zipfile` and `shutil` modules, such as
+  Debian's `python3-minimal` alone); `sha256sum` or `shasum`, `flock` and
+  `mktemp`. A Debian or Ubuntu desktop has all of them; on a minimal system
+  install `unzip` (`sudo apt-get install unzip`). If one is missing, the
+  download does not start and the install ends with one `getty-bun: …` line
+  naming it; `loadguard doctor` (see [CLI](#cli)) shows that line.
+  loadguard runs on Bun 1.4.5, which it installs itself: the first session
+  start downloads it once (about 40 MB, about 100 MB unpacked) from Bun's
+  GitHub releases, checks its SHA-256 and puts it under
+  `~/.getty/runtimes/bun/1.4.5/` (`GETTY_HOME` moves that directory). Other
+  Getty plugins that pin the same version share it. It is never put on your
+  `PATH` and does not touch a Bun you installed yourself. Nothing is
+  compiled on your machine, and loadguard itself runs no Python: there is no
+  C compiler and no Python package to install.
 
 macOS, Windows and containers without a user manager are not supported; there
 the plugin does nothing. On macOS and on Windows every hook ends with exit 0
@@ -269,7 +280,7 @@ systemctl --user list-units 'loadguard-*'
 The plugin's `bin/` is on the `PATH` of Claude Code's Bash tool while the
 plugin is enabled, so the model can ask loadguard itself — and so can you,
 from a session or with the full path
-(`~/.claude/plugins/cache/<marketplace>/loadguard/<version>/bin/loadguard`).
+(`~/.claude/plugins/cache/getty/loadguard/<version>/bin/loadguard`).
 
 | Command | Answers |
 |---|---|
@@ -314,31 +325,43 @@ installed it, it downloads it first, and if that fails it ends with one
 
 ## Install
 
-Via the shared marketplace that carries every Getty plugin:
+Check [Requirements](#requirements) first: Linux with cgroup v2 and a
+systemd user manager, and linger for your user.
+
+loadguard comes from Getty's marketplace, which carries every Getty plugin.
+Inside Claude Code:
+
+```
+/plugin marketplace add https://github.com/Getty/marketplace.git
+/plugin install loadguard@getty
+```
+
+Or from a shell, the same two steps:
 
 ```sh
-claude plugin marketplace add Getty/marketplace
+claude plugin marketplace add https://github.com/Getty/marketplace.git
 claude plugin install loadguard@getty
 ```
 
-Or from inside Claude Code: `/plugin marketplace add Getty/marketplace`, then
-`/plugin install loadguard@getty`. New sessions are confined from then on.
+The marketplace is a public https address: Claude Code fetches it with
+`git`, which has to be installed, but no GitHub account and no SSH key are
+needed. New sessions are confined from then on.
 The first session start downloads Bun in the background (see
 [Requirements](#requirements)); that took a few seconds on a fast line. Until
 it is there nothing is refused and no pressure line is shown; the session is
 confined and gets its watcher as soon as the download is done. If the
-download fails (no network, a missing tool), loadguard stays silent and tries
-again at the next session start. `loadguard doctor` shows whether everything
-is in place.
+download fails (no network, a missing tool), nothing is refused and the next
+session start tries again. `loadguard doctor` shows whether everything is in
+place, and names a missing tool.
 
 To update, run `claude plugin update loadguard@getty` and start a new
 session. Nothing is built on your machine; an update that pins a newer Bun
 downloads it once, next to the old one.
 
-Updating from 0.2.x: Python and the C compiler are no longer needed. The
-hook binary an older version built in the plugin's data directory is not used
-any more and can be deleted. The learned list is kept. `forget --all` and
-`--help` became `forget all` and `help`.
+Updating from a version that still built a C hook: Python and the C compiler
+are no longer needed. The hook binary such a version built in the plugin's
+data directory is not used any more and can be deleted. The learned list is
+kept. `forget --all` and `--help` became `forget all` and `help`.
 
 ## Turning it off
 
@@ -371,13 +394,13 @@ not change how commands are counted.
 Install it from the same marketplace:
 
 ```sh
-codex plugin marketplace add Getty/marketplace
+codex plugin marketplace add https://github.com/Getty/marketplace.git
 codex plugin add loadguard@getty
 ```
 
 Codex asks you to trust a plugin's hooks before it runs them — each of the
 four, and again whenever `hooks/codex-hooks.json` changes, so also once after
-updating from 0.2.x. Until you do, loadguard
+updating from a version that still built a C hook. Until you do, loadguard
 is installed but silent: nothing is confined, nothing refused, no error.
 Non-interactive runs (`codex exec`) cannot grant that trust; start `codex`
 once and accept the prompt. To update, run `codex plugin add loadguard@getty`

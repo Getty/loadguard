@@ -769,8 +769,9 @@ Implemented (k11; today `.codex-plugin/plugin.json`, `hooks/codex-hooks.json`,
     `codex-linux-sandbox` (`comm` `codex`) → `/bin/bash -c <cmd>` →
     `sleep 45`; alongside `codex-code-mode-host` and an MCP server
     (`python3 -I -c …`). `procs/codex-session.json` follows that (k16).
-  - Then the entry in `.agents/plugins/marketplace.json` of
-    `Getty/marketplace` (cbdd3af): `codex plugin add loadguard@getty`.
+  - Then the entry in `.agents/plugins/marketplace.json` of the marketplace
+    `getty` (`https://github.com/Getty/marketplace.git`, cbdd3af):
+    `codex plugin add loadguard@getty`.
 
 ### Implemented (k14): Codex stragglers
 
@@ -868,8 +869,8 @@ conservative for 8 GB / 4 cores.
 
 ## Delivery
 
-A repo of its own, later an entry in `~/dev/marketplace` (`Getty/marketplace`), like
-`briefing`. The hook runs before **every** Bash call of all sessions; its release
+A repo of its own, with an entry in the marketplace `getty`
+(`https://github.com/Getty/marketplace.git`) like every Getty plugin. The hook runs before **every** Bash call of all sessions; its release
 limit is, warm, a multiple of a bare Bun start (medians: light and deny 5×,
 heavy 10×), and 1 s for a cold first call (below).
 
@@ -881,7 +882,7 @@ manager on the user's machine; the plugin ships its bundles.
 
 - **Pin:** `package.json` → `gettyBun` (`contractVersion` 1, `bunVersion` 1.4.5,
   `platforms: ["linux"]`). `bootstrap/getty-bun.sh` and `getty-bun.ps1` are byte
-  copies of the `getty-bun-install` render of agent-bun-runtime v0.3.0-rc.2 and carry the
+  copies of the `getty-bun-install` render of agent-bun-runtime v0.3.0 and carry the
   same pin with the archives' checksums; a test compares copy and render, another
   the pin block with `package.json`. They are never edited by hand.
 - **The starter is the only installer.** `run <entry>` installs the pinned Bun if
@@ -897,7 +898,7 @@ manager on the user's machine; the plugin ships its bundles.
   the watcher), `dist/watch.js`, `dist/cli.js` (behind `bin/loadguard`),
   `dist/latency.js` (behind `ts/latency.sh`), `dist/driver.js` (tests only).
   Built with `bun build --target=bun` from `ts/`, the SDK
-  `@getty/agent-bun-runtime` 0.3.0-rc.1 (exact pin, a dev dependency) bundled in.
+  `@getty/agent-bun-runtime` 0.3.0 (exact pin, a dev dependency) bundled in.
   **`dist/` is committed** and `make test` fails when it differs from a fresh
   build: a plugin directory is a checkout, and what runs must be what was
   reviewed.
@@ -905,9 +906,12 @@ manager on the user's machine; the plugin ships its bundles.
   line (`claude-code`, `codex`) reads stdin and writes the host's JSON; loadguard's
   handler returns an effect (deny, context line, nothing). `onFailure: "silent"`.
 - **What the user's machine needs:** `sh`; for the one installation `curl` or
-  `wget`, `unzip`, `sha256sum` or `shasum`, `flock`, `mktemp`; for stage 1 as
-  before `busctl` and a systemd user manager with the memory controller delegated,
-  and linger. No C compiler and no Python any more.
+  `wget`, one of Info-ZIP `unzip`, `bsdtar` or a `python3` that imports
+  `zipfile`, `zlib` and `shutil` (not Debian's `python3-minimal` alone; with
+  none of them the starter stops before the download with one `getty-bun: `
+  line), `sha256sum` or `shasum`, `flock`, `mktemp`; for stage 1 as before
+  `busctl` and a systemd user manager with the memory controller delegated, and
+  linger. No C compiler, and loadguard itself runs no Python.
 
 Getty's decisions (2026-11-27, L1–L6 of the port plan):
 

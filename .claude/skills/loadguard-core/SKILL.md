@@ -24,7 +24,7 @@ or a plugin manifest.
    never show a hook error on every call. stderr may carry one line, which the hosts
    show only in a manual run or a debug log:
    - Entry `dist/hook.js <host>` (`ts/hook.ts`, `ts/handler.ts`; SDK
-     `@getty/agent-bun-runtime` 0.3.0-rc.1): `main()` with `onFailure: "silent"`,
+     `@getty/agent-bun-runtime` 0.3.0): `main()` with `onFailure: "silent"`,
      `maxInputBytes` 8 MiB. Whatever the SDK refuses — empty,
      cut short, not JSON, not UTF-8, over 8 MiB, no string `hook_event_name`,
      `session_id`/`cwd`/`tool_name` (Codex: `turn_id`) not a string, a throwing
