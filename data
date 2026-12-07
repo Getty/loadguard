@@ -1,0 +1,22 @@
+---
+claimed_at: 2026-12-07T05:34:15Z
+claimed_by: main
+class: standard
+completed: 2026-12-07T05:34:15Z
+created: 2026-12-07T05:29:16Z
+id: 35
+priority: low
+started: 2026-12-07T05:29:23Z
+status: done
+tags:
+- docs
+- readme
+title: 'README First run: name the CLI''s full path for a terminal'
+updated: 2026-12-07T05:34:15Z
+---
+
+Review nit after k34: README "First run" says "from a Claude Code session:" above a sh block with loadguard doctor/status/explain. In a terminal that is "command not found": the plugin bin/ is only on the PATH of Claude Code Bash tool. Name the full path ~/.claude/plugins/cache/getty/loadguard/<version>/bin/loadguard for the terminal, as the old README and docs/reference.md do.
+
+README First run names the full path for a terminal; make test green (542 pass, 11 skip, 0 fail, dist/ matches). Reviewed by main agent.
+
+Committed ad76c10
