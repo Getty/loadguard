@@ -48,7 +48,10 @@ codex plugin add loadguard@getty
 
 Start a new session: it is confined from then on. The first session start
 downloads Bun in the background; until it is there nothing is refused and
-no pressure line is shown. Then, from a Claude Code session:
+no pressure line is shown. Then ask loadguard itself. Claude Code puts the
+plugin's `bin/` on the `PATH` of its Bash tool, so in a session the lines
+below work as they stand; from a terminal, run it by its full path,
+`~/.claude/plugins/cache/getty/loadguard/<version>/bin/loadguard`:
 
 ```sh
 loadguard doctor              # can loadguard work on this host?

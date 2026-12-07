@@ -4,7 +4,8 @@ Revision history for loadguard
   - README: a short first screen (what it does, install, first run, links);
     how it works, requirements, reference, Codex and development moved to
     docs/how-it-works.md, install.md, reference.md, codex.md and
-    development.md.
+    development.md. First run names the CLI's full path for a terminal;
+    plain loadguard works only in Claude Code's Bash tool.
 
 0.11.0    2026-12-06 06:58:43Z
   - Install from Getty's marketplace by its https address, which needs no
