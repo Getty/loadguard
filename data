@@ -1,0 +1,21 @@
+---
+claimed_at: 2026-12-07T04:09:33Z
+claimed_by: main-agent
+class: standard
+completed: 2026-12-07T04:09:33Z
+created: 2026-12-07T04:01:36Z
+id: 34
+priority: medium
+started: 2026-12-07T04:08:21Z
+status: done
+tags:
+- docs
+title: 'README ergonomics: first screen for a tester, bulk into docs/'
+updated: 2026-12-07T04:09:33Z
+---
+
+Brief 2026-12-07-readme-ergonomie (agent-developer): README first screen (~40 lines) = what/for whom, install (tested lines, https URLs), first run, "More" links. Bulk moves verbatim into docs/ (how it works, requirements, reference, Codex, development); nothing deleted, no fact changed. No test pins README text. Prose only: main agent writes, release-manager commits locally; no push, no tag.
+
+README 467 -> 104 lines; bulk moved verbatim to docs/how-it-works.md, install.md, reference.md, codex.md, development.md (links rewritten, 'design.md (German)' corrected: it is English). Relative links + anchors checked (0 bad). make test green: 542 pass, 11 skip, 0 fail; dist/ matches a fresh build. Ready for commit.
+
+Committed 8ce38d1
