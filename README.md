@@ -14,8 +14,9 @@ headless `claude`, or a command that once took a fifth of the RAM — and
 tells the model why, with the numbers and a lighter alternative.
 
 Linux only. The same plugin runs under [Codex](docs/codex.md). On macOS
-and Windows it installs and does nothing; see
-[Requirements](docs/install.md#requirements).
+and Windows its hooks do nothing and download no Bun; under Claude Code on
+Windows without Git Bash they may show a hook error, so disable it there
+(see [Requirements](docs/install.md#requirements)).
 
 ## Install
 
