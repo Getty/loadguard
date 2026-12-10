@@ -1,0 +1,29 @@
+---
+claimed_at: 2026-12-10T05:17:06Z
+claimed_by: loadguard-worker
+class: standard
+completed: 2026-12-10T05:17:02Z
+created: 2026-12-05T16:07:34Z
+id: 33
+priority: medium
+started: 2026-12-10T04:24:56Z
+status: done
+tags:
+- bug
+- output
+title: Bun.write(Bun.stdout) verdirbt umgeleitete Ausgabe über 1-4 KB (latency, cli
+  doctor)
+updated: 2026-12-10T05:17:06Z
+---
+
+Befund agent-developer 2026-12-05, Reproduktion in agent-developer docs/briefs/loadguard-latency-limit.report.md (Nachauftrag): mit >> NUL-Bytes vorn, ohne Append wird Vorhandenes überschrieben. Betroffen ts/latency.ts, ts/cli.ts (loadguard doctor >> log). Hooks nicht (Pipe). Vermutlicher Fix: writeSync(1, ...) aus node:fs. Prüfen, ob das SDK (agent-bun-runtime) denselben Weg nutzt.
+
+2026-12-09, agent-bun-runtime 0.3.3 integration test: the SDK no longer uses Bun.write for hook output (0.3.3: writeSync with a partial-write loop, agent-bun-runtime k78), so hooks through main() are fine. loadguard's own Bun.write(Bun.stdout/stderr) calls (ts/cli.ts:19-23, ts/latency.ts:15-19, ts/confine.ts:23,35, ts/driver.ts:97, ts/handler.ts:75) are unchanged and were not covered by the test.
+
+2026-12-10, k37 (move to SDK 0.3.3): still reproduces on Bun 1.4.5 for loadguard's own Bun.write(Bun.stdout) paths. >> onto a file shorter than the output pads with NULs from about 1 KB (bin/loadguard doctor, 1034 bytes, onto a 10-byte file: 2068 bytes, 1024 NUL); > to a fresh file, shared offsets and >> onto a longer file are fine; process.stdout.write is exact. Hooks through main() are fixed by the SDK (writeSync). Stays open; details on k37.
+
+2026-12-10 04:27 Cause confirmed on Bun 1.4.5: dist/cli.js learned (6249 bytes) >> onto a 9-byte file gave 12498 bytes, 6240 NUL. Fix: new ts/output.ts writeFd(fd, string|Uint8Array), a copy of the SDK's writeFd (0.3.3 dist/output.js: writeSync loop, partial writes, EAGAIN backoff 1..50 ms); the SDK does not export it (no ./output in package exports), so own module. All Bun.write(Bun.stdout|stderr) in ts/ replaced: cli.ts, latency.ts, confine.ts, driver.ts, handler.ts (unknown-host line). No others in ts/ or ts/test/. Hooks' fail-open untouched. Regression test ts/test/output.test.ts: red without fix (NUL at byte 9; stdout via the real CLI, stderr via writeFd swapped back to Bun.write), green with it.
+
+2026-12-10 04:34 Done, tree commit-ready (not committed). New ts/output.ts (writeFd: the SDK 0.3.3 writeFd, not exported by the package) replaces every Bun.write(Bun.stdout|stderr) in ts/: cli.ts, latency.ts, confine.ts, driver.ts, handler.ts; dist/ rebuilt (cli, confine, driver, hook, latency). Hook fail-open and hooks/*.json untouched. Test ts/test/output.test.ts: real dist/cli.js learned (6 KB, fixture list) >> onto 9 bytes, and writeFd(2) 2>> 6 KB; both red without the fix (NUL at byte 9), green with it. make test (Bun 1.4.5): 549 pass, 10 skip (9 SDK conformance scenarios off Windows, 1 install test without LOADGUARD_BUN_MIRROR), 0 fail, no scratch, dist matches a fresh build. make check-starters: starters match the render, gettyBun matches the schema (existing render of today, not re-synced). Manual: bin/loadguard doctor >> onto 10 bytes exact, no NUL. No doc change needed.
+
+Committed 72ea506
