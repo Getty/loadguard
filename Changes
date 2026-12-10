@@ -169,18 +169,18 @@ Revision history for loadguard
     spins, prints nothing and ends with the session. The light path now
     reads one file, the learned list (a failed `open` while there is none;
     a FIFO, directory, broken or oversized list counts as empty):
-    0.579 → 0.585 ms without a list, 0.713 ms with 100 entries on reuben.
-    The command is taken from Claude Code's Bash wrapper as recorded live
-    (2.1.283, ten cases in `t/fixtures/shells/`: a quote inside the command
-    is written `'"'"'`), and from Codex's `bash -c <command>` as its sources
-    say (not yet confirmed live) — under Codex only for calls that keep
-    their shell: bash execs the last command of `-c`, so a lone command or
-    `cd x && cmd` is not learned there. New CLI commands `loadguard learned` and
-    `loadguard forget <n>…|--all`; `explain` names a learned match, `doctor`
-    gets a learning section (list, threshold, this session's watcher),
-    `--report` a `learn` object. `LOADGUARD_LEARN=0` turns learning off (no
-    watcher, list ignored). `hooks/hooks.json` is unchanged, so Codex asks
-    for no new trust; a test pins its hash.
+    0.579 → 0.585 ms without a list, 0.713 ms with 100 entries on the
+    development host. The command is taken from Claude Code's Bash wrapper as
+    recorded live (2.1.283, ten cases in `t/fixtures/shells/`: a quote inside
+    the command is written `'"'"'`), and from Codex's `bash -c <command>` as
+    its sources say (not yet confirmed live) — under Codex only for calls that
+    keep their shell: bash execs the last command of `-c`, so a lone command
+    or `cd x && cmd` is not learned there. New CLI commands `loadguard
+    learned` and `loadguard forget <n>…|--all`; `explain` names a learned
+    match, `doctor` gets a learning section (list, threshold, this session's
+    watcher), `--report` a `learn` object. `LOADGUARD_LEARN=0` turns learning
+    off (no watcher, list ignored). `hooks/hooks.json` is unchanged, so Codex
+    asks for no new trust; a test pins its hash.
   - README gets its title image (k9): `assets/github.png` at the top, linked to
     the repo, quantized to a 256-colour palette to stay under GitHub's 1 MB
     social-preview limit (805 KB, was 3.17 MB RGB). Install now covers the
@@ -231,11 +231,12 @@ Revision history for loadguard
     remembered between prompts; `LOADGUARD_THROTTLE=0` turns it off along
     with the refusals. Both hooks run the existing starter synchronously with
     a 5 s timeout, and the binary branches on `hook_event_name`: `PreToolUse`
-    behaves and costs as before (0.555 ms light, 4.13 ms heavy on reuben),
-    the new path takes about 0.6 ms and reads only `/proc/pressure/memory`
-    and `/proc/meminfo`. It never exits 2, which on `UserPromptSubmit` would
-    erase the user's prompt. Checked against every incident snapshot: the
-    thrashing ones get the line, the calm ones nothing. 21 new tests.
+    behaves and costs as before (0.555 ms light, 4.13 ms heavy on the
+    development host), the new path takes about 0.6 ms and reads only
+    `/proc/pressure/memory` and `/proc/meminfo`. It never exits 2, which on
+    `UserPromptSubmit` would erase the user's prompt. Checked against every
+    incident snapshot: the thrashing ones get the line, the calm ones nothing.
+    21 new tests.
   - New CLI `bin/loadguard` (k5), on the Bash tool's `PATH` while the plugin
     is enabled, so the model can run it too: `loadguard status` (memory PSI
     full/some, swap, zram, the limits in effect, heavy slots busy and who holds
@@ -250,12 +251,12 @@ Revision history for loadguard
     the same functions the hook runs, and the CLI only formats it — a test
     checks that `explain` gives the hook's verdict and reason byte for byte.
     Hook mode (any other call) is unchanged: 0.605 ms median for a light
-    command, 4.0 ms for a heavy one on reuben, as before. Under memory pressure
-    `status` does not scan processes, like the hook. Without a hook binary
-    `status` and `explain` say the hook is passing everything through. The
-    CLI finds the binary through `$CLAUDE_PLUGIN_DATA`, else the data
-    directory of the installed copy it belongs to, else a checkout's `build/`.
-    43 new tests.
+    command, 4.0 ms for a heavy one on the development host, as before. Under
+    memory pressure `status` does not scan processes, like the hook. Without a
+    hook binary `status` and `explain` say the hook is passing everything
+    through. The CLI finds the binary through `$CLAUDE_PLUGIN_DATA`, else the
+    data directory of the installed copy it belongs to, else a checkout's
+    `build/`. 43 new tests.
   - The PreToolUse hook now refuses heavy commands, with a reason for the model
     (k4). Heavy: `prove`, `make … test`, `dzil test|build|release`, `cpanm`,
     `docker|podman build|run`, `cargo build|test`, `npm test`, `perlbench`,
@@ -283,11 +284,11 @@ Revision history for loadguard
     `full avg10` <= 2.03 % and swap <= 68 %, thrash >= 45.47 % and >= 92 %.
     Tunable through `LOADGUARD_PSI_FULL`, `LOADGUARD_SWAP_USED`,
     `LOADGUARD_HEAVY_SLOTS`; `LOADGUARD_THROTTLE=0` turns refusing off. Cost on
-    reuben (297 processes): 0.53 ms median for a light command, 3.6 ms for a
-    heavy one with the full scan, 0.6 ms under pressure. Covered by 45 tests
-    against recorded and reconstructed `/proc` trees, process specs in
-    `t/fixtures/procs/` and every incident snapshot — none puts load on the
-    host.
+    the development host (297 processes): 0.53 ms median for a light command,
+    3.6 ms for a heavy one with the full scan, 0.6 ms under pressure. Covered
+    by 45 tests against recorded and reconstructed `/proc` trees, process
+    specs in `t/fixtures/procs/` and every incident snapshot — none puts load
+    on the host.
 
 0.1.1     2026-09-26 04:03:25Z
   - README.md (problem, mechanism, stages, status) and LICENSE (Artistic 2.0,
@@ -327,11 +328,12 @@ Revision history for loadguard
     exits 0; a new SessionStart hook (`hooks/loadguard-build`,
     `lib/loadguard/build.py`) builds it in the background on first run and
     whenever sources or compiler change, without ever blocking a Bash call.
-    Median hook runtime on reuben: 3.3 ms, p90 9 ms (was 183 ms median with
-    Python). Covered by 44 tests against payload fixtures in `t/fixtures/` and
-    a real-compiler build.
+    Median hook runtime on the development host: 3.3 ms, p90 9 ms (was 183 ms
+    median with Python). Covered by 44 tests against payload fixtures in
+    `t/fixtures/` and a real-compiler build.
   - `lib/loadguard/snapshot.py`: subprocess-free host pressure reader
     (`read_snapshot`, `/proc/loadavg`, `/proc/meminfo`, `/proc/pressure/*`,
-    `/sys/block/zram*`) plus `parse_incident` for `~/load-incidents/*.txt`.
-    Any missing or unreadable source leaves its field `None` instead of
-    raising. Covered by 21 tests against recorded and reconstructed fixtures.
+    `/sys/block/zram*`) plus `parse_incident` for the incident snapshots
+    (`$LOADGUARD_INCIDENT_DIR/*.txt`). Any missing or unreadable source leaves
+    its field `None` instead of raising. Covered by 21 tests against recorded
+    and reconstructed fixtures.

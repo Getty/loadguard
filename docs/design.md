@@ -2,9 +2,13 @@
 
 Plugin for Claude Code and Codex (Getty marketplace) that **measures and limits the
 load AI processes put on the host, and reports it back to the AI**, so it can steer against
-it itself. Target host first: `reuben`, measured 2026-12-05 a KVM guest with 16 vCPUs,
-62 GB RAM, swap = 25 GB zram0 + 8 GB `/swapfile`. The incidents in `~/load-incidents/`
-and the calibration below are from its earlier setup: 4 cores, ~8 GB RAM, 3.2 GB zram0
+it itself. Target host first: the development host, measured 2026-12-05 a KVM guest
+with 16 vCPUs, 62 GB RAM, swap = 25 GB zram0 + 8 GB `/swapfile`. Below it is "the
+recording host" where incidents, fixtures and measurements were taken, and "the test
+host" where something was checked live; "the lab host" is a different machine, an
+8-core lab host where the first live checks and cost measurements of the Bun entries
+ran (k25). The incident snapshots (`$LOADGUARD_INCIDENT_DIR`) and the
+calibration below are from the development host's earlier setup: 4 cores, ~8 GB RAM, 3.2 GB zram0
 + 8 GB `/swapfile`.
 
 **How to read this document.** The sections "Implemented (kN)" record each stage as
@@ -13,15 +17,15 @@ the CLI, the confinement and the tests were Python; since then everything is Typ
 on a pinned Bun (→ Language and build). The rules, limits, formats and texts described
 here did not change with that, and the goldens hold the new code to them. File and
 function names below are today's. Cost figures marked "C hook" are measurements of the
-old binary on reuben, kept as history; what the hook costs today stands under Language
+old binary on the recording host, kept as history; what the hook costs today stands under Language
 and build. Names like `Calibration` or `test_explain_is_the_hook` are test classes and
 methods of the removed Python suite: their calls and expected answers are frozen under
 those names in `t/golden/<Class>.jsonl` (field `test`).
 
 ## The problem, with evidence
 
-`~/load-incidents/*.txt` (54 snapshots from `~/bin/load-watchdog.sh`, triggered at
-loadavg ≥ 20). The pattern before the power-button reboots:
+The recording host's incident snapshots, `$LOADGUARD_INCIDENT_DIR/*.txt` (54 snapshots
+from the recording host's load watchdog script, triggered at loadavg ≥ 20). The pattern before the power-button reboots:
 
 - RAM full, **swap (zram + swapfile) 100 % full**, memory/IO PSI `full` > 50 %, load up to 85.
 - 5–7 parallel `claude` sessions, each in D state (`folio_wait_bit_common`).
@@ -74,7 +78,7 @@ Everything the session starts — Bash commands, subagents, MCP servers — inhe
 scope. Commands are never rewritten: permissions, `cd`, functions, exit codes and
 `run_in_background` stay untouched; stage 1 costs nothing per Bash call.
 
-Verified on reuben: the memory controller is delegated to `user@1000.service`
+Verified on the test host: the memory controller is delegated to `user@1000.service`
 (`cpu memory pids`, not `io`), `memory.max` takes effect (OOM in the scope → rc 137), a
 foreign PID can be moved from the logind `session-N.scope` into a scope of its own
 (asynchronously, ~1–21 ms).
@@ -118,7 +122,7 @@ Implemented (k3; today `ts/scope.ts`, entry `dist/confine.js`; tests
   inactive-or-failed`: the scope disappears with its last process.
 - **Limits** in % of MemTotal, via env: `LOADGUARD_MEMORY_HIGH` 30,
   `LOADGUARD_MEMORY_MAX` 40, `LOADGUARD_MEMORY_SWAP_MAX` 10, `LOADGUARD_CPU_WEIGHT`
-  50 (systemd default 100). On reuben: high 2.3 GiB, max 3.1 GiB, swap 0.8 GiB.
+  50 (systemd default 100). On the recording host: high 2.3 GiB, max 3.1 GiB, swap 0.8 GiB.
   The 3.8 GB Perl one-liner (20260917-175030) does not fit in together with claude
   (max + swap < 3.8 GB + 0.3 GB) and is OOM-killed inside the scope; from 2.3 GiB on
   the session is throttled, a normal build stays below that. `IOWeight` is missing: `io`
@@ -128,7 +132,7 @@ Implemented (k3; today `ts/scope.ts`, entry `dist/confine.js`; tests
 - **Known:** cgroup v2 does not move memory charges along on a move — what claude
   allocated before the attach stays charged to the logind scope. Without linger
   `user@UID.service` ends with the last login session and takes the scopes with it
-  (reuben: `Linger=yes`).
+  (the recording host: `Linger=yes`).
 
 ### Stage 2 — Limit globally (heavy commands)
 
@@ -155,7 +159,7 @@ Secondary signal: **total swap** (`SwapFree/SwapTotal` from `/proc/meminfo`) —
 in every thrash snapshot, never in the quiet phase. **zram fill level alone is no
 signal**: zram0 already sits at ~98 % at rest, the swapfile takes the overflow;
 it only appears as information in the reason. `MemAvailable` is weak (1.1–1.7 GB
-even during thrash). `cpu some` is routinely high on reuben and no emergency.
+even during thrash). `cpu some` is routinely high on the recording host and no emergency.
 
 ### Stage 3 — Refuse with a reason
 
@@ -187,7 +191,7 @@ running), `ts/measure.ts`, `ts/slots.ts`; tests `ts/test/decide.test.ts`,
   `LOADGUARD_PSI_FULL` **10** (memory `full avg10` in %),
   `LOADGUARD_SWAP_USED` **90** (total swap used in %),
   `LOADGUARD_HEAVY_SLOTS` **`max(1, nproc/2)`** (CPUs of the affinity, like `nproc`;
-  reuben: 8 since 2026-12-05, 2 on its earlier 4 cores). `LOADGUARD_THROTTLE=0` —
+  the recording host: 8 since 2026-12-05, 2 on its earlier 4 cores). `LOADGUARD_THROTTLE=0` —
   exactly `0` only — switches to pure pass-through.
 - **Derivation** from the 54 snapshots (k2; checked against every snapshot by
   `ts/test/incidents.test.ts`, k32 — the Python test that did it went with k30 — and
@@ -202,7 +206,7 @@ running), `ts/measure.ts`, `ts/slots.ts`; tests `ts/test/decide.test.ts`,
   every thrash snapshot, swap alone 34 of 36; no quiet snapshot reaches either
   threshold. Swap ≥ 90 % with low PSI means: nothing left to swap out, the
   next large command evicts file pages — the road into thrash before PSI shows
-  it. zram appears only in the reason. Live reuben (2026-09-26): full
+  it. zram appears only in the reason. Live on the recording host (2026-09-26): full
   0.01 %, swap 51 %, zram 98 %, 297 processes → nothing refused.
   Snapshots added since, from the build-up or fading of an incident, lie between
   the two bands; there threshold 10 decides.
@@ -264,7 +268,7 @@ running), `ts/measure.ts`, `ts/slots.ts`; tests `ts/test/decide.test.ts`,
   around its own guard. So: wait, light commands work.
   At most three holders, then `+N more`; paths with `~`, control characters and
   invalid UTF-8 as `?`.
-- **Cost, C hook** (history; reuben, 297 processes, 300 runs each including process
+- **Cost, C hook** (history; the recording host, 297 processes, 300 runs each including process
   start, `nice`): light 0.53 ms median (`/bin/true`: 0.50), heavy and quiet with a full
   scan 3.64 ms (p90 4.44), heavy under pressure 0.62 ms. The target then was < 30 ms.
 - **Fail-open:** no PSI file, no swap, unreadable `/proc` → that signal
@@ -305,7 +309,7 @@ snapshots shows a case only the learned list would have caught; the
   not learned.
 - **Learned when** a command's processes together (RSS sum of the
   subtree below its shell) reach `LOADGUARD_LEARN_RSS` % of `MemTotal`,
-  default **20** (reuben 1.6 GB), 1–100. RSS, not PSS:
+  default **20** (1.6 GB on the recording host), 1–100. RSS, not PSS:
   `smaps_rollup` walks the page tables and can hang under thrash.
 - **One watcher per session** (Getty 2026-09-27: A): an entry of its own,
   `dist/watch.js` (until k30 the hook binary in `--watch` mode), started detached by
@@ -397,7 +401,7 @@ for the CLI), `ts/lock.ts`; tests `ts/test/watcher.test.ts`, `ts/test/launcher.t
   form. Both quote spellings read the same. Codex: argv[2]
   unchanged. The watcher takes the form of the session process (claude →
   only the wrapper, codex → only argv[2]) — so under Claude Code an
-  MCP server behind `sh -c 'context7-mcp'` (as on reuben) is never learned; the
+  MCP server behind `sh -c 'context7-mcp'` (as on the recording host) is never learned; the
   slot scan does not know the harness and takes the wrapper, otherwise argv[2].
 - **Watcher** `dist/watch.js PID`, PID = the process the
   scope was created for (the number in the scope name): a nested
@@ -455,7 +459,7 @@ for the CLI), `ts/lock.ts`; tests `ts/test/watcher.test.ts`, `ts/test/launcher.t
   (PID from `<scope>.watch`, whose argv names `watch.js`, or `--watch` for a C watcher
   left running from before an update). If it is missing in a
   confined session, that is a FAIL.
-- **Cost, C hook** (history; reuben, 318 processes, 1500 runs each alternating against
+- **Cost, C hook** (history; the recording host, 318 processes, 1500 runs each alternating against
   HEAD, `nice`, process start included): light HEAD 0.579 ms → without a list 0.585,
   with 100 entries (19 KB) 0.713 (p90 0.876), 100 entries of 1 KiB each
   (117 KB) 0.939 — parsing every line with cJSON. Heavy with scan 5.716
@@ -471,7 +475,7 @@ for the CLI), `ts/lock.ts`; tests `ts/test/watcher.test.ts`, `ts/test/launcher.t
   The learned list stays for commands outside the list — the evidence
   above supports it less than it sounds.
 - **Limits, in addition**: bash 5.2 `exec`s the last command of a `-c` string
-  (checked on reuben, harmless `sleep`: `bash -c 'sleep 2'` and `bash -c
+  (checked on the test host, harmless `sleep`: `bash -c 'sleep 2'` and `bash -c
   'cd /tmp && sleep 2'` leave only `sleep`, `'sleep 2; true'` keeps
   bash). Codex starts every call as `bash -c <cmd>` — so a single
   command or `cd x && cmd` runs without a shell from which the text could be
@@ -493,7 +497,7 @@ for the CLI), `ts/lock.ts`; tests `ts/test/watcher.test.ts`, `ts/test/launcher.t
   for the `;` list, `sleep` ran as a child. How often bash stays depends
   on how the model writes its commands (see limits).
 - **Open**: Claude Code's zsh wrapper is not recorded (the same form is
-  expected). zsh is not installed on reuben (k14), so it cannot be recorded
+  expected). zsh is not installed on the recording host (k14), so it cannot be recorded
   here; nothing is built for it. Under `SHELL=zsh` the
   extraction reads it if it has the same form, otherwise it counts as an
   unknown form: nothing learned, no slot via the learned list.
@@ -568,13 +572,13 @@ files; tests "context line" in `ts/test/decide.test.ts`, `ts/test/hook.test.ts`,
 - **Report modes:** no new field. The status report has `throttle` and
   `pressured`; the line appears exactly when both are `true` (test
   `test_same_pressure_as_the_hook`, including the same numbers as in the deny reason).
-- **Cost, C hook** (history; reuben, 1500 runs each alternating against HEAD, `nice`):
+- **Cost, C hook** (history; the recording host, 1500 runs each alternating against HEAD, `nice`):
   PreToolUse light 0.559 → 0.555 ms, heavy 4.139 → 4.130 ms median —
   unchanged. UserPromptSubmit quiet 0.61 ms, SessionStart 0.68 ms, with
   a line (limits forced via env) 0.60 ms.
 - **First session after installation:** the async SessionStart hook installs
   Bun; until it is done the hot hooks skip (`run-ready`) — no line, fail-open
-  like PreToolUse. On agent-lab that took 3.7 s (k25).
+  like PreToolUse. On the lab host that took 3.7 s (k25).
 
 ### CLI
 
@@ -632,12 +636,12 @@ Implemented (k5; today `bin/loadguard` → `dist/cli.js`, `ts/commands.ts`,
   confined although it could be, no watcher in a confined session, ignored env
   values. Deliberately switched off (`=0`) is not an error.
   The card named `systemd-run` — since k3 it is `busctl`.
-- **Cost of the CLI:** not measured on Bun. (Python CLI, reuben: `status`/
+- **Cost of the CLI:** not measured on Bun. (Python CLI, the recording host: `status`/
   `explain` ~47 ms, `doctor` ~80 ms, almost all interpreter startup.)
 
 ### Codex (k11)
 
-The same plugin for Codex (`codex-cli 0.153.4` on reuben), checked against
+The same plugin for Codex (`codex-cli 0.153.4` on the recording host), checked against
 the sources `rust-v0.153.4` (codex-rs, paths below relative to it). Getty
 2026-09-26: if Codex causes real problems, it stays out.
 
@@ -711,7 +715,7 @@ Implemented (k11; today `.codex-plugin/plugin.json`, `hooks/codex-hooks.json`,
   outside the slice, so invisible to the slot count too. The price:
   threads of different projects slow each other down at `MemoryHigh`, the
   scope carries the name of the first thread and lives as long as the
-  daemon. On reuben Remote Control had been on once
+  daemon. On the recording host Remote Control had been on once
   (`~/.codex/app-server-daemon/settings.json`), the daemon was not running on
   2026-09-26.
 - **Heavy (incoming):** `codex exec` and its alias `codex e`
@@ -723,7 +727,7 @@ Implemented (k11; today `.codex-plugin/plugin.json`, `hooks/codex-hooks.json`,
   sessions now; do the work in this one." The context line stays: at
   216 characters it sits exactly at its limit (`test_line_stays_short`),
   ", codex exec" does not fit; it is refused anyway.
-- **Heavy (running):** Codex executes commands on reuben (`workspace-write`,
+- **Heavy (running):** Codex executes commands on the test host (`workspace-write`,
   no system bwrap) like this: codex → `codex-linux-sandbox` (symlink to
   codex, `comm` `codex-linux-san`) → bundled `bwrap` (started via
   `/proc/self/fd/N`, `comm` is the number) → `codex-linux-sandbox` again
@@ -850,8 +854,8 @@ Sources: codex-rs `rust-v0.153.4`.
   (bash `exec`, k15); one learned under Claude Code is refused under
   Codex on entry, but holds no slot while running (learned list,
   limits); Claude Code's zsh wrapper stays unrecorded, zsh is missing on
-  reuben.
-- **Cost, C hook** (history; reuben, 313 processes, 1500 light and 500 heavy runs each,
+  the recording host.
+- **Cost, C hook** (history; the recording host, 313 processes, 1500 light and 500 heavy runs each,
   all four cases interleaved per pass, HEAD and new alternating,
   `nice`, process start included; median/p90 in ms): light Claude
   0.502/0.650 → 0.501/0.660, light Codex 0.504/0.657 → 0.504/0.651; heavy
@@ -865,7 +869,7 @@ Sources: codex-rs `rust-v0.153.4`.
 
 ## Non-goals
 
-- No replacement for `earlyoom` (runs on reuben) — loadguard keeps things from getting
+- No replacement for `earlyoom` (runs on the recording host) — loadguard keeps things from getting
   that far; earlyoom stays the last guardrail.
 - No control over processes outside Claude Code sessions (podman runs
   of other tools). perlbench containers need their own `--memory` limits
@@ -874,7 +878,8 @@ Sources: codex-rs `rust-v0.153.4`.
 
 ## Calibration
 
-Derive thresholds from `~/load-incidents`: which PSI values were in the
+Derive thresholds from the recording host's incident snapshots
+(`$LOADGUARD_INCIDENT_DIR`): which PSI values were in the
 snapshots *before* the tipping point? Configurable via env/config file, defaults
 conservative for 8 GB / 4 cores.
 
@@ -943,7 +948,7 @@ Getty's decisions (2026-11-27, L1–L6 of the port plan):
   cannot open a starter file that is gone (dash: exit 2) — a session that
   outlives its plugin directory would otherwise have every Bash call blocked.
 - **L3, the cost is a release gate.** The release waits for a measurement on
-  reuben. Warm, the PreToolUse line as a host runs it, `sh` and starter
+  the recording host. Warm, the PreToolUse line as a host runs it, `sh` and starter
   included, is held as a **multiple of a bare Bun start**: the median of a
   series over the median of `bare`, an empty file on the slot's Bun with the
   starter's flags, measured interleaved with it — **light and forced deny
@@ -951,10 +956,10 @@ Getty's decisions (2026-11-27, L1–L6 of the port plan):
   (`sh ts/latency.sh`, k25; `cold` after a page cache drop, which the script
   never does on its own). The script shows `sh` plus starter apart. Decided by
   Getty on 2026-12-05, replacing an absolute median ≤ 25 ms, which the Bun
-  start alone nearly filled on reuben; a fixed added time (20/80 ms) was
-  tried the same day and dropped, because reuben's speed swings by a factor
+  start alone nearly filled on the recording host; a fixed added time (20/80 ms) was
+  tried the same day and dropped, because the recording host's speed swings by a factor
   of two from run to run and the added time with it, the multiple far less.
-  reuben 2026-12-05: within the limits (below).
+  The recording host, 2026-12-05: within the limits (below).
 - **L4, Linux only.** `gettyBun.platforms` (0.2.0) makes the starter exit 0 on any
   other system, before it looks for a Bun: nothing is downloaded on macOS just to
   answer "no decision". Codex gets `"commandWindows": "exit 0"`. Claude Code has no
@@ -974,7 +979,7 @@ Getty's decisions (2026-11-27, L1–L6 of the port plan):
   The differences the port did make are named in `t/golden/README.md` (the
   trailing line feed of the hook's JSON, payloads the SDK refuses, the CLI's
   positional arguments and its runtime section in `doctor`).
-- **L6, live check in temp homes** (k25, 2026-12-01, agent-lab; nothing was
+- **L6, live check in temp homes** (k25, 2026-12-01, the lab host; nothing was
   installed into a real `~/.claude` or `~/.codex`). Claude Code 2.1.333,
   `claude -p --plugin-dir`: without a slot every hot hook exits 0 in silence and
   the command runs; the first SessionStart installed Bun in 3.7 s while four hot
@@ -985,7 +990,7 @@ Getty's decisions (2026-11-27, L1–L6 of the port plan):
   with `codex exec --dangerously-bypass-hook-trust`, because `codex exec` skips
   untrusted hooks without a word.
 
-Cost. agent-lab, 8 cores, calm; medians in ms, process start included.
+Cost. The lab host, 8 cores, calm; medians in ms, process start included.
 
 | What | Median | p90 | Source |
 |---|---|---|---|
@@ -1002,7 +1007,7 @@ Cost. agent-lab, 8 cores, calm; medians in ms, process start included.
 - Peak RSS (plan, P2): the C hook about 1 MB, the bundle on Bun about 20 MB, through
   the starter about 28 MB. A Bun idling on a 2 s tick, as the watcher does: 16 MB
   resident, of which 1.9 MB anonymous, the rest the shared executable.
-- reuben, 2026-12-05 (16-vCPU KVM guest, Xeon E5-2650 without AVX2, so Bun's
+- The recording host, 2026-12-05 (16-vCPU KVM guest, Xeon E5-2650 without AVX2, so Bun's
   baseline build; 335 processes, load 2.5–4.4, no memory pressure; 10 runs of
   N=30, medians): bare 12–29 ms; light 46–104 ms, 3.2–4.3× bare; heavy
   87–195 ms, 6.2–8.4×; forced deny 49–120 ms, 3.8–4.6×; the bundle 2.7–3.1×;
@@ -1015,7 +1020,7 @@ Cost. agent-lab, 8 cores, calm; medians in ms, process start included.
   `// @bun` 8 to 15 ms faster than an empty file or any one statement.
 - `ts/latency.sh` holds the multiple of light, heavy and deny against their
   limits (decided 2026-12-05); the bundle and bare are never the gate. On
-  agent-lab the absolute medians sat at and over the old 25 ms; `bare` was not
+  the lab host the absolute medians sat at and over the old 25 ms; `bare` was not
   measured there yet. Under memory pressure the Bun
   binary may first have to be read back in, exactly when the guard counts — hence
   the cold limit. Bringing the entry's startup down is k31.
@@ -1037,7 +1042,7 @@ for development only; the starter's empty `--config` keeps it from every hook.
 
 #### History: C and Python (2026-09-26 until k30, 2026-12-01)
 
-Measured in k1: a Python hook cost 183 ms median on reuben, p90 346 ms, almost
+Measured in k1: a Python hook cost 183 ms median on the recording host, p90 346 ms, almost
 all interpreter startup. So the hook path was written in C, JSON through a
 vendored cJSON, and built on the user's machine at the first session start
 (k8: `cc` or `gcc`, into the plugin's data directory, detached, under a lock,
@@ -1046,7 +1051,7 @@ exited 0 as long as there was none. The CLI, the confinement hook and the tests
 stayed Python (stdlib). On Windows, where Claude Code cannot start a script
 without an extension, a small launcher executable beside each hook script made
 every hook end in silence. That stack cost 0.5 ms per light call and 3.6–5.7 ms
-per heavy one on reuben, and it needed a C compiler and Python 3 on every
+per heavy one on the recording host, and it needed a C compiler and Python 3 on every
 user's machine, a build step in the first session, a binary kept beside the
 plugin and a compiled Windows helper in the repository. The port to Bun trades
 those milliseconds for one language, no build at the user's and a runtime that

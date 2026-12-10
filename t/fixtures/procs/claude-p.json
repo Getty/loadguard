@@ -6,11 +6,11 @@
    "ppid": 4100,
    "comm": "bash",
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-1f0e2d3c-4100.scope",
-   "cwd": "/home/getty/dev/sunriser",
+   "cwd": "/home/user/dev/sunriser",
    "argv": [
     "/bin/bash",
     "-c",
-    "source /home/getty/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'claude -p '\"'\"'run the test suite and fix failures'\"'\"'' && pwd -P >| /tmp/claude-4c8a-cwd"
+    "source /home/user/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'claude -p '\"'\"'run the test suite and fix failures'\"'\"'' && pwd -P >| /tmp/claude-4c8a-cwd"
    ]
   },
   {
@@ -23,18 +23,18 @@
     "run the test suite and fix failures"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-1f0e2d3c-4100.scope",
-   "cwd": "/home/getty/dev/sunriser"
+   "cwd": "/home/user/dev/sunriser"
   },
   {
    "pid": 4400,
    "ppid": 4100,
    "comm": "bash",
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-1f0e2d3c-4100.scope",
-   "cwd": "/home/getty/dev/sunriser",
+   "cwd": "/home/user/dev/sunriser",
    "argv": [
     "/bin/bash",
     "-c",
-    "source /home/getty/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'claude --bg '\"'\"'refactor the parser'\"'\"'' && pwd -P >| /tmp/claude-4d9b-cwd"
+    "source /home/user/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'claude --bg '\"'\"'refactor the parser'\"'\"'' && pwd -P >| /tmp/claude-4d9b-cwd"
    ]
   },
   {
@@ -47,7 +47,7 @@
     "refactor the parser"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-1f0e2d3c-4100.scope",
-   "cwd": "/home/getty/dev/sunriser"
+   "cwd": "/home/user/dev/sunriser"
   }
  ]
 }

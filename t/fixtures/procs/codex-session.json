@@ -9,7 +9,7 @@
     "codex"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-019a7c3e-7100.scope",
-   "cwd": "/home/getty/dev/simpici"
+   "cwd": "/home/user/dev/simpici"
   },
   {
    "pid": 7110,
@@ -27,27 +27,27 @@
     ""
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-019a7c3e-7100.scope",
-   "cwd": "/home/getty/dev/simpici"
+   "cwd": "/home/user/dev/simpici"
   },
   {
    "pid": 7200,
    "ppid": 7100,
    "comm": "codex-linux-san",
    "argv": [
-    "/home/getty/.codex/tmp/arg0/codex-arg0Qm3xZt/codex-linux-sandbox",
+    "/home/user/.codex/tmp/arg0/codex-arg0Qm3xZt/codex-linux-sandbox",
     "--sandbox-policy-cwd",
-    "/home/getty/dev/simpici",
+    "/home/user/dev/simpici",
     "--command-cwd",
-    "/home/getty/dev/simpici",
+    "/home/user/dev/simpici",
     "--permission-profile",
     "{\"type\":\"managed\",\"file_system\":{\"type\":\"restricted\",\"entries\":[]},\"network\":\"restricted\"}",
     "--",
     "/bin/bash",
     "-c",
-    "if . '/home/getty/.codex/shell_snapshots/019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9.1790412345678901234.sh' >/dev/null 2>&1; then :; fi\n\nexec '/bin/bash' -c 'prove -lr t/; echo \"exit $?\"'"
+    "if . '/home/user/.codex/shell_snapshots/019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9.1790412345678901234.sh' >/dev/null 2>&1; then :; fi\n\nexec '/bin/bash' -c 'prove -lr t/; echo \"exit $?\"'"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-019a7c3e-7100.scope",
-   "cwd": "/home/getty/dev/simpici"
+   "cwd": "/home/user/dev/simpici"
   },
   {
    "pid": 7201,
@@ -64,11 +64,11 @@
     "--dev",
     "/dev",
     "--bind",
-    "/home/getty/dev/simpici",
-    "/home/getty/dev/simpici",
+    "/home/user/dev/simpici",
+    "/home/user/dev/simpici",
     "--ro-bind",
-    "/home/getty/dev/simpici/.git",
-    "/home/getty/dev/simpici/.git",
+    "/home/user/dev/simpici/.git",
+    "/home/user/dev/simpici/.git",
     "--unshare-user",
     "--unshare-pid",
     "--unshare-ipc",
@@ -76,27 +76,27 @@
     "--proc",
     "/proc",
     "--chdir",
-    "/home/getty/dev/simpici",
+    "/home/user/dev/simpici",
     "--cap-drop",
     "ALL",
     "--argv0",
     "codex-linux-sandbox",
     "--",
-    "/home/getty/.codex/packages/standalone/releases/0.153.4-x86_64-unknown-linux-musl/bin/codex",
+    "/home/user/.codex/packages/standalone/releases/0.153.4-x86_64-unknown-linux-musl/bin/codex",
     "--sandbox-policy-cwd",
-    "/home/getty/dev/simpici",
+    "/home/user/dev/simpici",
     "--command-cwd",
-    "/home/getty/dev/simpici",
+    "/home/user/dev/simpici",
     "--permission-profile",
     "{\"type\":\"managed\",\"file_system\":{\"type\":\"restricted\",\"entries\":[]},\"network\":\"restricted\"}",
     "--apply-seccomp-then-exec",
     "--",
     "/bin/bash",
     "-c",
-    "if . '/home/getty/.codex/shell_snapshots/019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9.1790412345678901234.sh' >/dev/null 2>&1; then :; fi\n\nexec '/bin/bash' -c 'prove -lr t/; echo \"exit $?\"'"
+    "if . '/home/user/.codex/shell_snapshots/019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9.1790412345678901234.sh' >/dev/null 2>&1; then :; fi\n\nexec '/bin/bash' -c 'prove -lr t/; echo \"exit $?\"'"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-019a7c3e-7100.scope",
-   "cwd": "/home/getty/dev/simpici"
+   "cwd": "/home/user/dev/simpici"
   },
   {
    "pid": 7202,
@@ -105,19 +105,19 @@
    "argv": [
     "codex-linux-sandbox",
     "--sandbox-policy-cwd",
-    "/home/getty/dev/simpici",
+    "/home/user/dev/simpici",
     "--command-cwd",
-    "/home/getty/dev/simpici",
+    "/home/user/dev/simpici",
     "--permission-profile",
     "{\"type\":\"managed\",\"file_system\":{\"type\":\"restricted\",\"entries\":[]},\"network\":\"restricted\"}",
     "--apply-seccomp-then-exec",
     "--",
     "/bin/bash",
     "-c",
-    "if . '/home/getty/.codex/shell_snapshots/019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9.1790412345678901234.sh' >/dev/null 2>&1; then :; fi\n\nexec '/bin/bash' -c 'prove -lr t/; echo \"exit $?\"'"
+    "if . '/home/user/.codex/shell_snapshots/019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9.1790412345678901234.sh' >/dev/null 2>&1; then :; fi\n\nexec '/bin/bash' -c 'prove -lr t/; echo \"exit $?\"'"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-019a7c3e-7100.scope",
-   "cwd": "/home/getty/dev/simpici"
+   "cwd": "/home/user/dev/simpici"
   },
   {
    "pid": 7203,
@@ -129,7 +129,7 @@
     "prove -lr t/; echo \"exit $?\""
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-019a7c3e-7100.scope",
-   "cwd": "/home/getty/dev/simpici"
+   "cwd": "/home/user/dev/simpici"
   },
   {
    "pid": 7204,
@@ -142,7 +142,7 @@
     "t/"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-019a7c3e-7100.scope",
-   "cwd": "/home/getty/dev/simpici"
+   "cwd": "/home/user/dev/simpici"
   },
   {
    "pid": 7205,
@@ -153,7 +153,7 @@
     "t/10-api.t"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-019a7c3e-7100.scope",
-   "cwd": "/home/getty/dev/simpici"
+   "cwd": "/home/user/dev/simpici"
   }
  ]
 }

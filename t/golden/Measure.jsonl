@@ -5,4 +5,4 @@
 {"test": "test_no_swap", "args": ["measure", "@T0@/root"], "stdin": "{}", "trees": {"T0": "ade69cb368bf"}, "stdout": "full=0.00 swap=-1 zram=97"}
 {"test": "test_psi_without_full_line", "args": ["measure", "@T0@/root"], "stdin": "{}", "trees": {"T0": "bea80c31c00d"}, "stdout": "full=-1.00 swap=60 zram=97"}
 {"test": "test_reconstructed_thrash", "args": ["measure", "@REPO@/t/fixtures/proc/thrash-20260917-175030-reconstructed"], "stdin": "{}", "stdout": "full=59.94 swap=100 zram=-1"}
-{"test": "test_recorded_calm", "args": ["measure", "@REPO@/t/fixtures/proc/reuben-recorded-20260926"], "stdin": "{}", "stdout": "full=0.00 swap=60 zram=97"}
+{"test": "test_recorded_calm", "args": ["measure", "@REPO@/t/fixtures/proc/host-recorded-20260926"], "stdin": "{}", "stdout": "full=0.00 swap=60 zram=97"}

@@ -63,12 +63,12 @@ describe("one pass", () => {
     const page = 4096n, wrap = "source /x && eval 'perl t/big.t' < /dev/null && pwd -P >| /tmp/claude-1a2b-cwd";
     write(root, "proc/meminfo", "MemTotal:        8025928 kB\n");
     const procs: [number, number, string, string[], bigint][] = [
-      [4100, 4000, "claude", ["/home/getty/.local/bin/claude"], 300n << 20n],
+      [4100, 4000, "claude", ["/home/user/.local/bin/claude"], 300n << 20n],
       [4300, 4100, "bash", ["/bin/bash", "-c", wrap], 4n << 20n],
       [4301, 4300, "perl", ["/usr/bin/perl", "t/big.t"], 3n * GIB],
     ];
     for (const [pid, ppid, comm, argv, rss] of procs) {
-      addProcess(root, { pid, ppid, comm, argv, cgroup: "0::" + scope, cwd: "/home/getty/dev/p" });
+      addProcess(root, { pid, ppid, comm, argv, cgroup: "0::" + scope, cwd: "/home/user/dev/p" });
       write(root, `proc/${pid}/stat`,
         `${pid} (${comm}) S ${ppid} ${pid} ${pid} 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 ${pid === 4100 ? 50 : 100} 0 0\n`);
       write(root, `proc/${pid}/statm`, `${(rss / page) * 2n} ${rss / page} 100 10 0 50 0\n`);
@@ -83,7 +83,7 @@ describe("one pass", () => {
       { watch: "done" },
     ]);
     expect(readFileSync(join(dir, "state", "loadguard", "learned.jsonl"), "utf8")).toBe(
-      `{"command":"perl t/big.t","peak_rss":${3n * GIB + (4n << 20n)},"cwd":"/home/getty/dev/p",` +
+      `{"command":"perl t/big.t","peak_rss":${3n * GIB + (4n << 20n)},"cwd":"/home/user/dev/p",` +
       `"first_seen":"2026-09-21T14:13:20Z","last_seen":"2026-09-21T14:13:20Z"}\n`);
   });
 });

@@ -4,7 +4,7 @@
 # sh and the starter included, as a multiple of a bare Bun start: median of
 # light and of deny <= 5 x the median of `bare`, heavy <= 10 x. Cold, one
 # first call <= 1 s. A multiple, not a fixed time: the Bun start is the
-# host's, and on reuben the host's speed swings by a factor of two from one
+# host's, and on the recording host its speed swings by a factor of two from one
 # run to the next, the hook line with it.
 #
 #   sh ts/latency.sh [N] [json] [install] [cold [drop]] [force]

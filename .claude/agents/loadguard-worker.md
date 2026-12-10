@@ -39,5 +39,6 @@ is left behind), and `dist/` against a fresh build. After a change under `ts/` r
 - Report what skipped: the install test needs `LOADGUARD_BUN_MIRROR`, the starter
   comparison the render of `getty-bun-install` (`skilletor sync --scope project`).
 
-The decision logic is tested on fixtures (`t/fixtures/`, from `~/load-incidents/`) and
-against the goldens (`t/golden/`), never by producing real load on this host.
+The decision logic is tested on fixtures (`t/fixtures/`, from the recording host's
+incident snapshots) and against the goldens (`t/golden/`), never by producing real load
+on this host.

@@ -55,10 +55,10 @@ describe("effects", () => {
 
   test("the bytes, whatever environment the other host would give", async () => {
     // Neither Codex's variables nor Claude Code's change a byte, nor does a turn_id or its absence.
-    const plugin = "/home/getty/.codex/plugins/cache/getty/loadguard/0.2.0", data = "/home/getty/.codex/plugins/data/loadguard-getty";
+    const plugin = "/home/user/.codex/plugins/cache/getty/loadguard/0.2.0", data = "/home/user/.codex/plugins/data/loadguard-getty";
     const envs = [{}, { PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_ROOT: plugin, PLUGIN_DATA: data, CLAUDE_PLUGIN_DATA: data },
-      { CLAUDE_PROJECT_DIR: "/home/getty/dev/x", CLAUDE_PLUGIN_ROOT: "/home/getty/.claude/plugins/cache/getty/loadguard/0.2.0",
-        CLAUDE_PLUGIN_DATA: "/home/getty/.claude/plugins/data/loadguard-getty" }];
+      { CLAUDE_PROJECT_DIR: "/home/user/dev/x", CLAUDE_PLUGIN_ROOT: "/home/user/.claude/plugins/cache/getty/loadguard/0.2.0",
+        CLAUDE_PLUGIN_DATA: "/home/user/.claude/plugins/data/loadguard-getty" }];
     const fromCodex = json({ ...await fixtureJson("codex/pre-tool-use.json"), tool_input: { command: "make test" } });
     const prompt = json(await fixtureJson("events/user-prompt-submit.json"));
     const start = json(await fixtureJson("codex/session-start.json"));

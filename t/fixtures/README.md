@@ -30,7 +30,7 @@ counterpart yet. Their `tool_input` shows keys a real payload may lack.
 `bare.js` is no payload: the empty file that `ts/latency.sh` starts on the
 slot's Bun as its `bare` series, the Bun start the latency limits are
 multiples of. Empty, without the bundles' `// @bun`: Bun 1.4.5 starts a
-file holding only that line 8 to 15 ms faster on reuben than an empty file or
+file holding only that line 8 to 15 ms faster on the recording host than an empty file or
 any one statement, a start no entry gets.
 
 ## `events/` — reconstructed, the context events (k6)
@@ -49,10 +49,10 @@ tests replace fields to build broken and foreign variants.
 ## `codex/` — reconstructed, Codex payloads (k11)
 
 Built field by field from the payload structs of codex-rs `rust-v0.153.4`
-(= `codex-cli 0.153.4` on reuben), `hooks/src/schema.rs`, in their
+(= `codex-cli 0.153.4` on the recording host), `hooks/src/schema.rs`, in their
 serialization order; no recorded counterpart yet (the live test needs
 Getty's hook trust). Values: UUIDv7 ids and a rollout path in the shape of
-`~/.codex/sessions/…`, the model slug of reuben's config.
+`~/.codex/sessions/…`, the model slug of the recording host's config.
 
 | File | Struct | Case |
 |---|---|---|
@@ -89,7 +89,7 @@ Asserted by `ts/test/fixtures.test.ts`.
 ## `shells/` — recorded, the shell behind a Bash call (k15, Codex k16)
 
 `claude-code.json`: ten Bash tool calls of a Claude Code 2.1.283 session on
-reuben, 2026-09-27, each ending in a script that copied its parent's
+the recording host, 2026-09-27, each ending in a script that copied its parent's
 `/proc/<pid>/cmdline` — the wrapper shell Claude Code runs the call in
 (read-only, no load; the calls were `sleep`, `echo`, `printf`, `cat`).
 `command` is `tool_input.command` as sent, `argv` the wrapper's argv,
@@ -109,7 +109,7 @@ argv[0..1] `/bin/bash`, `-c`; argv[2]:
   `$(…)`), `sleep-then`.
 
 `codex.json`: one `exec_command` call of a Codex session (codex-cli
-0.153.4, loadguard 0.2.0 installed) on reuben, 2026-09-27 — Getty's live
+0.153.4, loadguard 0.2.0 installed) on the recording host, 2026-09-27 — Getty's live
 test. `command` is the model's `cmd` as the session's rollout holds it
 (Codex passes it to PreToolUse as `tool_input.command`), `argv` the argv of
 the shell running it, read from `/proc` while its `sleep 45` ran (no load).
@@ -127,10 +127,10 @@ wrappers of the same form. The Codex chain's shell,
 
 # Measurement fixtures
 
-## `incidents/` — excerpts of `~/load-incidents/*.txt`
+## `incidents/` — excerpts of the recording host's incident snapshots (`$LOADGUARD_INCIDENT_DIR/*.txt`)
 
 Verbatim copies of **only** the measurement sections (`loadavg`, `Speicher` =
-`free -m`, `I/O-Druck (PSI)`) of three snapshots from `~/bin/load-watchdog.sh`.
+`free -m`, `I/O-Druck (PSI)`) of three snapshots from the recording host's load watchdog script.
 Process sections (D-state, Top 25, counts, karr/git/ssh) are left out: they
 carry command lines, env and prompts. The watchdog fires only at load1 >= 20,
 so there is no truly calm snapshot; "calm" means calm memory.
@@ -138,7 +138,7 @@ so there is no truly calm snapshot; "calm" means calm memory.
 The PSI section is unlabeled: the watchdog runs
 `cat /proc/pressure/io /proc/pressure/cpu /proc/pressure/memory` — order io,
 cpu, memory, known from the script, not from the file. No zram data is
-recorded; `Swap:` is the sum of all swap devices (on reuben, per `/proc/swaps` and `/etc/fstab` today:
+recorded; `Swap:` is the sum of all swap devices (on the recording host, per `/proc/swaps` and `/etc/fstab` today:
 3.2 GB zram + 8 GB `/swapfile`).
 
 `ts/test/incidents.test.ts` (k32) parses these sections the same way, from
@@ -156,14 +156,14 @@ holds the limits against them.
 
 | Tree | Origin |
 |---|---|
-| `reuben-recorded-20260926/` | **Recorded** verbatim from reuben on 2026-09-26 01:48 (`proc/loadavg`, `proc/meminfo`, `proc/pressure/*`, `sys/block/zram0/{disksize,mm_stat}`), memory calm, cpu some ~86 % |
+| `host-recorded-20260926/` | **Recorded** verbatim from the recording host on 2026-09-26 01:48 (`proc/loadavg`, `proc/meminfo`, `proc/pressure/*`, `sys/block/zram0/{disksize,mm_stat}`), memory calm, cpu some ~86 % |
 | `thrash-20260917-175030-reconstructed/` | **Reconstructed** from `incidents/20260917-175030.txt`: loadavg and PSI lines copied, `meminfo` holds only the four keys, rebuilt from `free -m` (MiB × 1024 kB). No zram (not in the snapshot). |
 
 ## `procs/` — running processes, as JSON specs
 
 **Reconstructed by hand** (k4) for the slot scan; `tree()` in `ts/test/helpers.ts` turns each
 spec into `/proc/<pid>/{stat,cmdline,cgroup,cwd}` on top of a `proc/` tree. JSON,
-not raw `/proc` files, so a diff shows the argv. Shapes follow what reuben showed
+not raw `/proc` files, so a diff shows the argv. Shapes follow what the recording host showed
 live on 2026-09-26 (read-only): Claude Code's wrapper
 `/bin/bash -c 'source <snapshot> … && eval '<cmd>' && pwd -P >| /tmp/claude-XXXX-cwd'`,
 `claude` in `app-loadguard.slice/loadguard-<session8>-<pid>.scope`, MCP servers as
@@ -189,7 +189,7 @@ PIDs are disjoint across specs, so tests combine them (all eight: 5 slots).
 
 ### The Codex chain (`codex-session.json`)
 
-Reconstructed from the codex-rs `rust-v0.153.4` sources for reuben's setup
+Reconstructed from the codex-rs `rust-v0.153.4` sources for the recording host's setup
 (`sandbox_mode = "workspace-write"`, no system `bwrap`, so the bundled
 `codex-resources/bwrap`), then seen so in Getty's live test on 2026-09-27
 (codex-cli 0.153.4, the `codex.json` call, read-only): the same processes

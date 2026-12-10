@@ -6,11 +6,11 @@
    "ppid": 5100,
    "comm": "bash",
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo",
+   "cwd": "/home/user/dev/p5-foo",
    "argv": [
     "/bin/bash",
     "-c",
-    "source /home/getty/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'make test' && pwd -P >| /tmp/claude-5c3f-cwd"
+    "source /home/user/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'make test' && pwd -P >| /tmp/claude-5c3f-cwd"
    ]
   },
   {
@@ -22,7 +22,7 @@
     "test"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo"
+   "cwd": "/home/user/dev/p5-foo"
   },
   {
    "pid": 5202,
@@ -34,7 +34,7 @@
     "cd xs && make test LINKTYPE=\"dynamic\""
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo/xs"
+   "cwd": "/home/user/dev/p5-foo/xs"
   },
   {
    "pid": 5203,
@@ -46,7 +46,7 @@
     "LINKTYPE=dynamic"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo/xs"
+   "cwd": "/home/user/dev/p5-foo/xs"
   },
   {
    "pid": 5204,
@@ -58,7 +58,7 @@
     "PERL_DL_NONLAZY=1 \"/usr/bin/perl\" \"-MExtUtils::Command::MM\" \"-MTest::Harness\" \"-e\" \"undef *Test::Harness::Switches; test_harness(0, 'blib/lib', 'blib/arch')\" t/*.t"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo"
+   "cwd": "/home/user/dev/p5-foo"
   },
   {
    "pid": 5205,
@@ -74,7 +74,7 @@
     "t/10-api.t"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo"
+   "cwd": "/home/user/dev/p5-foo"
   },
   {
    "pid": 5206,
@@ -85,7 +85,7 @@
     "t/10-api.t"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo"
+   "cwd": "/home/user/dev/p5-foo"
   }
  ]
 }

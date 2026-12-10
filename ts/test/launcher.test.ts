@@ -1,5 +1,5 @@
 // startWatcher of ts/scope.ts on a fake host: a /proc and /sys tree in a
-// temporary directory (shapes copied from reuben, 2026-09-26) and a fake
+// temporary directory (shapes copied from the recording host, 2026-09-26) and a fake
 // busctl that records its argv and plays systemd by rewriting the fixture's
 // /proc/<pid>/cgroup. The Bun it launches is a stub that records what the
 // watcher's process got: process.execPath with the starters' isolation flags,
@@ -60,7 +60,7 @@ class Host {
     write(this.root, "proc/sys/kernel/random/boot_id", "4a6b8362-ed02-4d0f-9a3d-c85c6bd2bb49\n");
     write(this.root, "proc/meminfo", "MemTotal:        8025420 kB\nMemFree:  1155072 kB\n");
     write(this.root, "sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cgroup.controllers", "cpu memory pids\n");
-    write(this.root, "var/lib/systemd/linger/getty", "");
+    write(this.root, "var/lib/systemd/linger/user", "");
     write(this.tmp, "run/bus", "");
     write(this.bin, "busctl", FAKE_BUSCTL);
     chmodSync(join(this.bin, "busctl"), 0o755);
@@ -78,11 +78,11 @@ class Host {
   }
 
   /** sshd → screen → bash → claude → {sh → hook, 2 MCP servers} */
-  reubenSession(): number {
+  recordedSession(): number {
     this.proc(1169, 1, "sshd-session");
     this.proc(1357, 1169, "screen");
     this.proc(2528747, 1357, "bash");
-    this.proc(2549533, 2528747, "claude", ["/home/getty/.local/bin/claude", "--model", "haiku"]);
+    this.proc(2549533, 2528747, "claude", ["/home/user/.local/bin/claude", "--model", "haiku"]);
     this.proc(2549600, 2549533, "sh", ["/bin/sh", "-c", "hook"]);
     this.proc(2549601, 2549600, "bun", ["bun", "dist/confine.js"]);
     this.proc(2549700, 2549533, "npm exec serper");
@@ -105,7 +105,7 @@ class Host {
   }
 
   confine(start: number): unknown {
-    return this.call("confine", [SESSION, { root: this.root, environ: this.env, uid: 1000, user: "getty", start, me: 2549601 }]);
+    return this.call("confine", [SESSION, { root: this.root, environ: this.env, uid: 1000, user: "user", start, me: 2549601 }]);
   }
 
   start(status: string, opts: { start?: number; entry?: string; env?: Record<string, string> } = {}): unknown {
@@ -149,7 +149,7 @@ class Host {
 
 describe("startWatcher", () => {
   test("after attached: detached, nice 10, the starters' flags and environment, moved into the scope", async () => {
-    const h = new Host(), claude = h.reubenSession();
+    const h = new Host(), claude = h.recordedSession();
     expect(h.confine(2549600)).toBe("attached");
     const before = h.calls().length;
     expect(h.start("attached")).toBe("started");
@@ -171,7 +171,7 @@ describe("startWatcher", () => {
   });
 
   test("after already: started, and not moved", async () => {
-    const h = new Host(), claude = h.reubenSession();
+    const h = new Host(), claude = h.recordedSession();
     h.confined(claude);
     expect(h.start("already")).toBe("started");
     expect((await h.recorded()).args).toBe(h.argv(claude));
@@ -179,7 +179,7 @@ describe("startWatcher", () => {
   });
 
   test("a nested claude asks for the watcher of the scope's owner", async () => {
-    const h = new Host(), outer = h.reubenSession(), scope = h.confined(outer);
+    const h = new Host(), outer = h.recordedSession(), scope = h.confined(outer);
     h.proc(3000, outer, "bash", ["bash"], scope);
     h.proc(3001, 3000, "claude", ["claude", "-p", "x"], scope);
     h.proc(3002, 3001, "bun", ["bun"], scope);
@@ -189,7 +189,7 @@ describe("startWatcher", () => {
 
   test("not started: the session was not confined, learning is off, no entry", async () => {
     const h = new Host();
-    h.confined(h.reubenSession());
+    h.confined(h.recordedSession());
     for (const status of ["no-linger", "disabled", "start-failed", "unconfirmed", "no-session", "stub"])
       expect([status, h.start(status)]).toEqual([status, "not-confined"]);
     expect(h.start("already", { env: { LOADGUARD_LEARN: "0" } })).toBe("disabled");
@@ -201,7 +201,7 @@ describe("startWatcher", () => {
 
   test("a session that is in no scope gets no watcher", async () => {
     const h = new Host();
-    h.reubenSession();
+    h.recordedSession();
     expect(h.start("already")).toBe("not-confined");
     await h.neverRun();
   });

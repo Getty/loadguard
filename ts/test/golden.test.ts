@@ -147,6 +147,6 @@ describe("compareHook", () => {
 
 test("the goldens name no path of the recording host", async () => {
   const text = (await Promise.all([...CLASSES, "objects"].map((c) => Bun.file(`${ROOT}/t/golden/${c}.jsonl`).text()))).join("");
-  // /home/getty is the fixtures' home; /tmp/lgr held the recording run's trees.
-  expect(text).not.toMatch(/\/tmp\/lgr|\/home\/(?!getty)/);
+  // /home/user is the fixtures' home; /tmp/lgr held the recording run's trees.
+  expect(text).not.toMatch(/\/tmp\/lgr|\/home\/(?!user)/);
 });

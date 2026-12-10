@@ -88,13 +88,13 @@ describe("the verdict", () => {
   });
 
   test("a slower host moves every limit with it: the absolute median is never the gate", () => {
-    // reuben 2026-12-05, two runs a minute apart: the same code, the host at half speed.
+    // The recording host, 2026-12-05, two runs a minute apart: the same code, the host at half speed.
     expect(verdict(result([45.9, 94, 51], null, 13.5))).toEqual({ ok: true, over: [] });
     expect(verdict(result([103.5, 181.8, 113.7], null, 29.4))).toEqual({ ok: true, over: [] });
   });
 
   test("twice the entry's cost fails", () => {
-    // reuben, run 2 of 2026-12-05: bare 21.7, the bundle 63.6, so the entry
+    // The recording host, run 2 of 2026-12-05: bare 21.7, the bundle 63.6, so the entry
     // costs 41.9 ms over a bare start. Once more of it on every hook line:
     const entry = 63.6 - 21.7;
     const now = result([84, 167.3, 93.9], null, 21.7);
@@ -232,7 +232,7 @@ describe("ts/latency.sh", () => {
     expect(readFileSync(join(ROOT, "bootstrap", "getty-bun.sh"), "utf8"))
       .toContain(`\nexec "$slot/bin/bun" ${BUN_FLAGS.join(" ")} "$root/$entry" "$@"\n`);
     // Not a byte, not even the bundles' `// @bun`: Bun 1.4.5 starts a file
-    // holding only that line 8 to 15 ms faster on reuben than an empty file
+    // holding only that line 8 to 15 ms faster on the recording host than an empty file
     // or any one statement, a start no entry gets.
     expect(BARE).toEqual(["t", "fixtures", "bare.js"]);
     expect(readFileSync(join(ROOT, ...BARE), "utf8")).toBe("");

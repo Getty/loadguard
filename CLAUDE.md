@@ -2,7 +2,8 @@
 
 Plugin for Claude Code and Codex that measures and limits the load of AI processes on
 the host and reports it back to the AI so it can steer against it. Linux only. Born out
-of the thrash reboots of `reuben` (evidence: `~/load-incidents/`).
+of the thrash reboots of the development host (evidence: its incident snapshots,
+`$LOADGUARD_INCIDENT_DIR`).
 
 - **Design, stages, open questions:** [`docs/design.md`](docs/design.md) — read first.
 - **Rules + delegation:** shared house rules via the skilletor bundle
@@ -34,7 +35,7 @@ Only the release-manager commits. The agents carry their skills via
 | `bin/loadguard` | CLI (`status`, `doctor`, `explain`, `learned`, `forget`, `help`): sh wrapper, `getty-bun.sh run dist/cli.js "$@"` |
 | `ts/latency.sh` | Measures what the PreToolUse line costs on a host, against the release limits: warm, the hook line's median as a multiple of a bare Bun start (an empty file on the same Bun), light and deny ≤ 5×, heavy ≤ 10×; cold ≤ 1 s |
 | `ts/test/` | The bun:test suite; `golden.test.ts` replays `t/golden/`, `wiring.test.ts` pins and runs every hook line, `incidents.test.ts` holds the limits against every incident snapshot in `$LOADGUARD_INCIDENT_DIR` (skips without it) |
-| `t/fixtures/` | Recorded and reconstructed hook payloads, `/proc` trees from `~/load-incidents/`, process specs, shell wrappers (its `README.md`) |
+| `t/fixtures/` | Recorded and reconstructed hook payloads, `/proc` trees from the recording host's incident snapshots, process specs, shell wrappers (its `README.md`) |
 | `t/golden/` | What the removed C hook and Python CLI answered, frozen (its `README.md`); edited by hand on a deliberate change of behaviour |
 | `Makefile` | `make` rebuilds `dist/`; `make test` is the whole gate: typecheck, the suite with a scratch check (`ts/check-scratch.sh`), `dist/` against a fresh build (`ts/check-dist.sh`). `make check-starters`, after `skilletor sync --scope project`: `bootstrap/` against the render of `getty-bun-install` and `gettyBun` against the provider's schema (`ts/check-starters.sh`, `ts/requirement.ts`); it fails without a render. `make BUN=/path/to/bun` when the pinned Bun is not on PATH |
 

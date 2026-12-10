@@ -6,11 +6,11 @@
    "ppid": 4301,
    "comm": "bash",
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-1f0e2d3c-4100.scope",
-   "cwd": "/home/getty/dev/sunriser",
+   "cwd": "/home/user/dev/sunriser",
    "argv": [
     "/bin/bash",
     "-c",
-    "source /home/getty/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'prove -l t/foo.t' && pwd -P >| /tmp/claude-4e0c-cwd"
+    "source /home/user/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'prove -l t/foo.t' && pwd -P >| /tmp/claude-4e0c-cwd"
    ]
   },
   {
@@ -24,7 +24,7 @@
     "t/foo.t"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-1f0e2d3c-4100.scope",
-   "cwd": "/home/getty/dev/sunriser"
+   "cwd": "/home/user/dev/sunriser"
   },
   {
    "pid": 4312,
@@ -35,7 +35,7 @@
     "t/foo.t"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-1f0e2d3c-4100.scope",
-   "cwd": "/home/getty/dev/sunriser"
+   "cwd": "/home/user/dev/sunriser"
   }
  ]
 }

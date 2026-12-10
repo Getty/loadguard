@@ -13,7 +13,7 @@ import { type Pressure, readPressure, zramFill } from "./measure.js";
 import { bashCommand } from "./payload.js";
 import { scanSlots, type Slots } from "./slots.js";
 
-/** Defaults, calibrated on ~/load-incidents (docs/design.md, k4). */
+/** Defaults, calibrated on the incident snapshots of the recording host (docs/design.md, k4). */
 const PSI_FULL_DEFAULT = 10;  // % memory full avg10: calm <= 2.03, thrash >= 45.47
 const SWAP_USED_DEFAULT = 90; // % of all swap: calm <= 68.3, thrash >= 91.9
 export const LEARN_RSS_DEFAULT = 20; // % of MemTotal

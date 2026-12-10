@@ -6,11 +6,11 @@
    "ppid": 5100,
    "comm": "bash",
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo",
+   "cwd": "/home/user/dev/p5-foo",
    "argv": [
     "/bin/bash",
     "-c",
-    "source /home/getty/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'npm test' && pwd -P >| /tmp/claude-5d4a-cwd"
+    "source /home/user/.claude/shell-snapshots/snapshot-bash-1790396159681-qa2228.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval 'npm test' && pwd -P >| /tmp/claude-5d4a-cwd"
    ]
   },
   {
@@ -29,7 +29,7 @@
     ""
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo"
+   "cwd": "/home/user/dev/p5-foo"
   },
   {
    "pid": 5302,
@@ -41,7 +41,7 @@
     "prove -lr t"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo"
+   "cwd": "/home/user/dev/p5-foo"
   },
   {
    "pid": 5303,
@@ -54,7 +54,7 @@
     "t"
    ],
    "cgroup": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-9a8b7c6d-5100.scope",
-   "cwd": "/home/getty/dev/p5-foo"
+   "cwd": "/home/user/dev/p5-foo"
   }
  ]
 }

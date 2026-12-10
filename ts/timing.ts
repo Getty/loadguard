@@ -11,7 +11,7 @@ import { join } from "node:path";
  * as a multiple of the median of `bare`, measured interleaved; cold, one
  * first call, absolute. The hook line is measured as a host runs it, sh and
  * the starter included. A multiple, not a fixed time: the Bun start is the
- * host's, and on reuben the host's speed swings by a factor of two from one
+ * host's, and on the recording host its speed swings by a factor of two from one
  * run to the next, the hook line with it.
  */
 export const LIMITS = { timesBare: { light: 5, heavy: 10, deny: 5 }, coldMs: 1000 } as const;
@@ -25,7 +25,7 @@ export const BUN_FLAGS = ["--no-install", "--config=/dev/null", "--no-env-file"]
 /**
  * The bare series' script under the checkout: an empty file. Not even the
  * bundles' `// @bun`: Bun 1.4.5 starts a file holding only that line 8 to
- * 15 ms faster on reuben than an empty file or any one statement, a start no
+ * 15 ms faster on the recording host than an empty file or any one statement, a start no
  * entry gets.
  */
 export const BARE = ["t", "fixtures", "bare.js"] as const;

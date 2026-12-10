@@ -29,7 +29,7 @@ pass-through. `fromCodex()` in `ts/decide.ts` guesses the host from a
 payload; it serves only the driver's `decide ROOT` and the report modes
 (`explain`), never an entry.
 
-Both hosts took the entries live on agent-lab (k25: Claude Code 2.1.333,
+Both hosts took the entries live on the lab host (k25: Claude Code 2.1.333,
 Codex 0.148.0, temp homes): deny and context line with the trailing LF,
 confinement, watcher. An installed plugin in a real home has not run yet.
 

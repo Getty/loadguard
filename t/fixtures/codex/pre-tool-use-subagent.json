@@ -4,7 +4,7 @@
   "agent_id": "019a7c40-e8f9-7a66-a1d2-5b7c3e90f4d8",
   "agent_type": "default",
   "transcript_path": null,
-  "cwd": "/home/getty/dev/simpici",
+  "cwd": "/home/user/dev/simpici",
   "hook_event_name": "PreToolUse",
   "model": "gpt-6-astra",
   "permission_mode": "bypassPermissions",

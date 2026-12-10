@@ -14,6 +14,12 @@ oracles and went with them: these files are not regenerated. A deliberate
 change of behaviour edits the affected lines by hand, and says so in its
 commit.
 
+Neutralised 2026-12-10 (k41), by a one-off script, behaviour unchanged:
+the recording user's home and name are `/home/user` and `user` (Claude
+Code's project folders `-home-user-…`), the calm `/proc` fixture is
+`host-recorded-20260926`; the 723 objects that held them, or held one that
+did, were re-keyed, and every `trees`/`after` id with them.
+
 ## Files
 
 - `<Class>.jsonl`: one call per line, in the order of the Python test class

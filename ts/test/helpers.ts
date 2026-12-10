@@ -7,9 +7,9 @@ import { CONFIRM_S, controllersPath, findBusctl, startScope, waitAttached } from
 
 export const ROOT = join(import.meta.dir, "..", "..");
 export const FIXTURES = join(ROOT, "t", "fixtures");
-export const CALM = join(FIXTURES, "proc", "reuben-recorded-20260926");
+export const CALM = join(FIXTURES, "proc", "host-recorded-20260926");
 export const THRASH = join(FIXTURES, "proc", "thrash-20260917-175030-reconstructed");
-export const HOME = "/home/getty";
+export const HOME = "/home/user";
 export const SLICE_CGROUP =
   "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-loadguard.slice/loadguard-00000000-9000.scope";
 const DRIVER = join(ROOT, "dist", "driver.js");

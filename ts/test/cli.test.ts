@@ -64,7 +64,7 @@ describe("arguments", () => {
   test("the entry: exit codes and streams", () => {
     const run = (args: string[], input = "") => {
       const p = Bun.spawnSync([process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", CLI, ...args],
-        { stdin: new TextEncoder().encode(input), env: { PATH: process.env["PATH"] ?? "", HOME: "/home/getty",
+        { stdin: new TextEncoder().encode(input), env: { PATH: process.env["PATH"] ?? "", HOME: "/home/user",
           XDG_STATE_HOME: "/nonexistent/loadguard-state" } });
       return { rc: p.exitCode, stdout: p.stdout.toString(), stderr: p.stderr.toString() };
     };
@@ -88,7 +88,7 @@ describe("arguments", () => {
   test("the entry: doctor on the live host is a verdict, read-only", () => {
     const getty = join(tempDir(), "getty");
     const p = Bun.spawnSync([process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", CLI, "doctor"],
-      { stdin: new Uint8Array(), env: { PATH: process.env["PATH"] ?? "", HOME: "/home/getty", GETTY_HOME: getty,
+      { stdin: new Uint8Array(), env: { PATH: process.env["PATH"] ?? "", HOME: "/home/user", GETTY_HOME: getty,
         XDG_STATE_HOME: "/nonexistent/loadguard-state", XDG_RUNTIME_DIR: process.env["XDG_RUNTIME_DIR"] ?? "" } });
     const out = p.stdout.toString();
     expect([0, 1]).toContain(p.exitCode);
@@ -102,7 +102,7 @@ describe("arguments", () => {
 
   test("the report modes on the live host: --report reads no stdin, --explain is the hook's verdict", async () => {
     const DRIVER = join(ROOT, "dist", "driver.js");
-    const env = { PATH: process.env["PATH"] ?? "", HOME: "/home/getty", XDG_STATE_HOME: "/nonexistent/loadguard-state" };
+    const env = { PATH: process.env["PATH"] ?? "", HOME: "/home/user", XDG_STATE_HOME: "/nonexistent/loadguard-state" };
     const argv = [process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", DRIVER];
     // A pipe that stays open must not block --report.
     const report = Bun.spawn([...argv, "--report"], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
@@ -174,7 +174,7 @@ describe("learned, forget", () => {
 
   test("forget all, then nothing to forget", async () => {
     const { state, path } = list(['{"command": "make bench", "peak_rss": 1}', '{"command": "a\\nb"}']);
-    env({ XDG_STATE_HOME: state, HOME: "/home/getty" });
+    env({ XDG_STATE_HOME: state, HOME: "/home/user" });
     expect((await main(["learned"], NO_STDIN)).stdout).toBe(
       `2 learned commands in ${path}; each exact text is heavy:\n` +
       "  1  0 MiB  last ?\n     make bench\n  2  ? MiB  last ?\n     a\\nb\n");
@@ -185,23 +185,23 @@ describe("learned, forget", () => {
   });
 
   test("forget by number rewrites as Python's json.dumps does", async () => {
-    const { state, path } = list(['{"command": "a", "peak_rss": 3651934208, "cwd": "/home/getty/x"}',
+    const { state, path } = list(['{"command": "a", "peak_rss": 3651934208, "cwd": "/home/user/x"}',
       "not json", '{"command": "b", "cwd": "/tmp/ü"}', '{"command": "c"}']);
-    env({ XDG_STATE_HOME: state, HOME: "/home/getty" });
+    env({ XDG_STATE_HOME: state, HOME: "/home/user" });
     expect((await main(["learned"], NO_STDIN)).stdout).toContain("  1  3.4 GiB  last ?  in ~/x\n");
     expect(await main(["forget", "3", "3"], NO_STDIN)).toEqual({ rc: 0, stdout: "forgot: c\n", stderr: "" });
     expect(readFileSync(path, "utf8")).toBe(
-      '{"command":"a","peak_rss":3651934208,"cwd":"/home/getty/x"}\n{"command":"b","cwd":"/tmp/ü"}\n');
+      '{"command":"a","peak_rss":3651934208,"cwd":"/home/user/x"}\n{"command":"b","cwd":"/tmp/ü"}\n');
     const bad = await main(["forget", "1", "9"], NO_STDIN);
     expect(bad).toEqual({ rc: 1, stdout: "forget: no entry 9: the list has 2; nothing changed\n", stderr: "" });
   });
 
   test("a learned command is explained as heavy through the entry", () => {
     const { state } = list([JSON.stringify({ command: "perl -Ilib t/json_data.t", peak_rss: Math.floor(3.4 * (1 << 30)),
-      cwd: "/home/getty/dev/p5-json-schema-modern", first_seen: "2026-09-12T22:43:40Z", last_seen: "2026-09-21T05:18:28Z" })]);
+      cwd: "/home/user/dev/p5-json-schema-modern", first_seen: "2026-09-12T22:43:40Z", last_seen: "2026-09-21T05:18:28Z" })]);
     // The rest of the answer is the live host's pressure and slots.
     const p = Bun.spawnSync([process.execPath, "--no-install", "--config=/dev/null", "--no-env-file", CLI, "explain",
-      "perl -Ilib t/json_data.t"], { stdin: new Uint8Array(), env: { PATH: process.env["PATH"] ?? "", HOME: "/home/getty",
+      "perl -Ilib t/json_data.t"], { stdin: new Uint8Array(), env: { PATH: process.env["PATH"] ?? "", HOME: "/home/user",
       XDG_STATE_HOME: state } });
     expect([p.exitCode, p.stderr.toString()]).toEqual([0, ""]);
     expect(p.stdout.toString()).toStartWith("heavy:   yes (learned: peaked at 3.4 GiB RSS on 2026-09-21)\n");
@@ -261,7 +261,7 @@ describe("doctor", () => {
 
   test("the runtime section: this Bun against the pin, the slot read-only", async () => {
     const getty = tempDir();
-    env({ GETTY_HOME: getty, HOME: "/home/getty", XDG_STATE_HOME: "/nonexistent/loadguard-state", XDG_RUNTIME_DIR: tempDir() });
+    env({ GETTY_HOME: getty, HOME: "/home/user", XDG_STATE_HOME: "/nonexistent/loadguard-state", XDG_RUNTIME_DIR: tempDir() });
     const root = await tree(CALM);
     const r = await main(["doctor"], NO_STDIN, { root, start: 1, me: 1 });
     const slot = findSlot(process.env, root); // the target from root's /proc/cpuinfo

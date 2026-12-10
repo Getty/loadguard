@@ -3,20 +3,20 @@
  "umask": "002",
  "env": {
   "PATH": "@PATH@",
-  "HOME": "/home/getty",
+  "HOME": "/home/user",
   "XDG_STATE_HOME": "/nonexistent/loadguard-state"
  },
  "host_env": {
   "claude-code": {
-   "CLAUDE_PROJECT_DIR": "/home/getty/dev/x",
-   "CLAUDE_PLUGIN_ROOT": "/home/getty/.claude/plugins/cache/getty/loadguard/0.2.0",
-   "CLAUDE_PLUGIN_DATA": "/home/getty/.claude/plugins/data/loadguard-getty"
+   "CLAUDE_PROJECT_DIR": "/home/user/dev/x",
+   "CLAUDE_PLUGIN_ROOT": "/home/user/.claude/plugins/cache/getty/loadguard/0.2.0",
+   "CLAUDE_PLUGIN_DATA": "/home/user/.claude/plugins/data/loadguard-getty"
   },
   "codex": {
-   "PLUGIN_ROOT": "/home/getty/.codex/plugins/cache/getty/loadguard/0.2.0",
-   "CLAUDE_PLUGIN_ROOT": "/home/getty/.codex/plugins/cache/getty/loadguard/0.2.0",
-   "PLUGIN_DATA": "/home/getty/.codex/plugins/data/loadguard-getty",
-   "CLAUDE_PLUGIN_DATA": "/home/getty/.codex/plugins/data/loadguard-getty"
+   "PLUGIN_ROOT": "/home/user/.codex/plugins/cache/getty/loadguard/0.2.0",
+   "CLAUDE_PLUGIN_ROOT": "/home/user/.codex/plugins/cache/getty/loadguard/0.2.0",
+   "PLUGIN_DATA": "/home/user/.codex/plugins/data/loadguard-getty",
+   "CLAUDE_PLUGIN_DATA": "/home/user/.codex/plugins/data/loadguard-getty"
   }
  },
  "bash": [
@@ -24,7 +24,7 @@
   "\"}, \"tool_use_id\": \"toolu_x\"}"
  ],
  "codex": [
-  "{\"session_id\": \"019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9\", \"turn_id\": \"019a7c3f-0b12-7c55-8e41-6fd09a3c2e17\", \"transcript_path\": \"/home/getty/.codex/sessions/2026/09/26/rollout-2026-09-26T08-14-02-019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9.jsonl\", \"cwd\": \"/home/getty/dev/simpici\", \"hook_event_name\": \"PreToolUse\", \"model\": \"gpt-6-astra\", \"permission_mode\": \"default\", \"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"",
+  "{\"session_id\": \"019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9\", \"turn_id\": \"019a7c3f-0b12-7c55-8e41-6fd09a3c2e17\", \"transcript_path\": \"/home/user/.codex/sessions/2026/09/26/rollout-2026-09-26T08-14-02-019a7c3e-5d21-7b40-9f3a-2c8e61d4b7a9.jsonl\", \"cwd\": \"/home/user/dev/simpici\", \"hook_event_name\": \"PreToolUse\", \"model\": \"gpt-6-astra\", \"permission_mode\": \"default\", \"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"",
   "\"}, \"tool_use_id\": \"call_Wq3Lx9Tb2mN8vRk4Pz7Yd1Hs\"}"
  ],
  "deny": [

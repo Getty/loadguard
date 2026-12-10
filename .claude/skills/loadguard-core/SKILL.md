@@ -46,9 +46,9 @@ or a plugin manifest.
      the host's speed moves the Bun start and the hook line alike. Measured
      on the target host with `sh ts/latency.sh` (its header says how; it
      shows `sh` plus starter apart; bundle and bare are never the gate).
-   - Measured (k25, agent-lab: 8 cores, 399 processes, calm, N=30, medians):
+   - Measured (k25, the lab host: 8 cores, 399 processes, calm, N=30, medians):
      light 24.0 ms, heavy with the slot scan 35.1 ms, the bundle alone on Bun
-     16.1 ms, `sh` plus starter 7.9 ms; no `bare` then. reuben (2026-12-05,
+     16.1 ms, `sh` plus starter 7.9 ms; no `bare` then. The recording host (2026-12-05,
      16-vCPU KVM guest, 10 runs of N=30): bare 12–29 ms, light 3.2–4.3×,
      heavy 6.2–8.4×, deny 3.8–4.6×, `sh` plus starter 4–26 ms: within the
      limits. Bringing the entry's startup down is card k31. Every module the
@@ -75,7 +75,7 @@ or a plugin manifest.
 | `/proc/<pid>/{cgroup,stat,cmdline,cwd}` | slot scan: in `app-loadguard.slice`?, ppid (after the **last** `)` — comm holds spaces), argv, where |
 | `/sys/fs/cgroup/<scope>/memory.peak`, `memory.events` | what a finished wrapped command actually used / whether it hit `oom_kill` |
 
-`cpu some` is routinely high on reuben and is not an emergency on its own. Memory
+`cpu some` is routinely high on the recording host and is not an emergency on its own. Memory
 `full avg10` (primary) and total swap fill (secondary) precede the thrash reboots;
 zram fill alone does not — zram0 sits at ~98 % when calm (the swapfile takes the
 overflow).
@@ -86,7 +86,7 @@ Stage 1 confines the **session**, not each command (decided 2026-09-26 after k3)
 the SessionStart hook moves the session process — the nearest ancestor whose
 comm or argv[0] is `claude` or `codex` (`findSession()`) — into a transient user
 scope with `MemoryHigh`/`MemoryMax`/`MemorySwapMax`/`CPUWeight` (D-Bus
-`StartTransientUnit`, `PIDs=`). Verified on reuben: memory controller delegated to
+`StartTransientUnit`, `PIDs=`). Verified on the test host: memory controller delegated to
 `user@1000.service` (not `io`). Check delegation once per boot
 (`/sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service/cgroup.controllers`),
 cache the answer under `$XDG_RUNTIME_DIR/loadguard/`.
@@ -160,7 +160,7 @@ entries. `LOADGUARD_LEARN=0` → no watcher, list ignored.
 - Call = topmost `<shell> -c|-lc` under the session process; `shellCommand()`
   serves watcher and slot scan. The wrapper per harness: Claude Code
   `eval '<cmd>'` in the snapshot wrapper, Codex argv[2]
-  (`t/fixtures/shells/codex.json`), zsh unrecorded (no zsh on reuben) — the
+  (`t/fixtures/shells/codex.json`), zsh unrecorded (no zsh on the recording host) — the
   recorded forms and their parsing: `loadguard-harness`. The watcher picks the
   form by the session process (claude/codex); an MCP server behind `sh -c` is
   no call.
@@ -185,8 +185,8 @@ state the hook sees).
 
 ## Testing
 
-Unit-test the decision function on recorded snapshots: turn files from
-`~/load-incidents/` into fixtures (PSI + meminfo + command → expected decision).
+Unit-test the decision function on recorded snapshots: turn the recording host's
+incident snapshots (`$LOADGUARD_INCIDENT_DIR`) into fixtures (PSI + meminfo + command → expected decision).
 The test driver `dist/driver.js` (`ts/driver.ts`) runs the real decision against
 a fixture root (`decide ROOT`, `slots ROOT`, `measure ROOT`, `report ROOT`,
 `explain ROOT`, `heavy`, `extract`, `watch SESSION ROOT...` — one watcher pass

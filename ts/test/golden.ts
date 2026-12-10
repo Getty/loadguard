@@ -124,7 +124,7 @@ const UID = process.getuid?.() ?? -1;
 const USER = loadLibc()?.userName(UID) ?? process.env["USER"] ?? "";
 const UMASK = process.umask();
 /** The user of the recording run, the name of the linger file in the CliDoctor trees (their stdout says @USER@). */
-const RECORDED_USER = "frank";
+const RECORDED_USER = "recorder";
 
 /** Where the tokens of one call point: @T<n>@ a fresh directory each (removed after the call), @REPO@, @UID@, @USER@. */
 class Places {
