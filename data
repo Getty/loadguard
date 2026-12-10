@@ -1,0 +1,21 @@
+---
+claimed_at: 2026-12-10T02:56:13Z
+claimed_by: main-session
+class: standard
+completed: 2026-12-10T02:56:13Z
+created: 2026-12-01T08:12:03Z
+id: 31
+priority: high
+started: 2026-12-01T08:39:03Z
+status: done
+tags:
+- getty-bun
+- k11
+- latency
+title: 'Hot path cost: the PreToolUse line sits at the 25 ms limit'
+updated: 2026-12-10T02:56:28Z
+---
+
+Found in k25 on agent-lab (8 cores, calm, N=30): hook line light 24.0 ms median (limit L3: 25 ms), heavy 35.1 ms (with the /proc slot scan, 399 processes), bundle directly on Bun 16.1 ms, sh + starter 7.9 ms. The probe bundle in the plan (P2) took 10.4 ms, so about 6 ms are the real entry. reuben (4 cores) will likely land over the limit. Before the release measurement or after a red one: profile dist/hook.js startup (bundle size 68 KB+, eager imports of the SDK codecs, bun:ffi/libc loading, module-level tables), keep the light path free of anything the decision does not need, and re-measure with ts/latency.sh. The 25 ms limit binding on heavy too is the script's choice (question B3 in the 2026-12-01 question file).
+
+2026-12-10 02:56 Getty 2026-12-10: Das 25-ms-Limit entfällt; die Messwerte bleiben als Information. Geschlossen.
