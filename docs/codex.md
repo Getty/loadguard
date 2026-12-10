@@ -20,8 +20,13 @@ Codex asks you to trust a plugin's hooks before it runs them — each of the
 four, and again whenever `hooks/codex-hooks.json` changes, so also once after
 updating from a version that still built a C hook. Until you do, loadguard
 is installed but silent: nothing is confined, nothing refused, no error.
-Non-interactive runs (`codex exec`) cannot grant that trust; start `codex`
-once and accept the prompt.
+`codex exec` cannot grant that trust and skips untrusted hooks without a
+word; start `codex` once and accept the prompt (or use its `/hooks`). Without
+the TUI, `codex app-server` can grant it: `hooks/list` gives each hook's
+`currentHash`, and `config/batchWrite` sets `hooks.state.<key>.trusted_hash`
+to it — the same entry `/hooks` writes. Reinstalling the same plugin version
+keeps the trust, even when its bundles and starters changed (seen with
+codex-cli 0.153.4).
 
 As under Claude Code (see
 [Install in detail](install.md#what-the-install-and-the-first-start-do)),

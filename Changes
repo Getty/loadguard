@@ -1,6 +1,19 @@
 Revision history for loadguard
 
 {{$NEXT}}
+  - Built on @getty/agent-bun-runtime 0.3.3; the starters are re-rendered
+    from it. Without Info-ZIP unzip, bsdtar or python3 the install, on
+    Debian and Ubuntu and on Fedora and its relatives when not root, fetches
+    Info-ZIP unzip from the distribution's own package, signature-checked,
+    and needs no root; elsewhere the failure line ends with the package
+    command to run. An install ends within 570 s and a killed one leaves no
+    staging behind. On an x86-64 CPU that reports avx2 and does not run it,
+    the baseline build of Bun is installed. A failed wget download names its
+    reason. Bun stays 1.4.5 and the hook files are unchanged, so Codex asks
+    for no new hook trust.
+  - docs/codex.md: codex exec cannot grant hook trust and skips untrusted
+    hooks without a word; codex app-server can, and reinstalling the same
+    plugin version keeps the trust.
   - README: a short first screen (what it does, install, first run, links);
     how it works, requirements, reference, Codex and development moved to
     docs/how-it-works.md, install.md, reference.md, codex.md and

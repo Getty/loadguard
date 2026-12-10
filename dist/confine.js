@@ -326,8 +326,29 @@ function describe(cause) {
 }
 
 // node_modules/@getty/agent-bun-runtime/dist/output.js
+import { writeSync } from "fs";
+async function writeFd(fd, bytes) {
+  let offset = 0;
+  let wait = 1;
+  while (offset < bytes.byteLength) {
+    let written = 0;
+    try {
+      written = writeSync(fd, bytes, offset, bytes.byteLength - offset);
+    } catch (error) {
+      if (error.code !== "EAGAIN")
+        throw error;
+    }
+    if (written > 0) {
+      offset += written;
+      wait = 1;
+    } else {
+      await Bun.sleep(wait);
+      wait = Math.min(wait * 2, 50);
+    }
+  }
+}
 async function writeStdout(bytes) {
-  await Bun.write(Bun.stdout, bytes);
+  await writeFd(1, bytes);
 }
 async function writeOutput(output, write = writeStdout) {
   if (output.byteLength === 0)
@@ -397,7 +418,7 @@ async function report(writeError, error) {
   } catch {}
 }
 async function writeStderr(text) {
-  await Bun.write(Bun.stderr, text);
+  await writeFd(2, new TextEncoder().encode(text));
 }
 function describeValue(value) {
   if (typeof value === "string")
@@ -421,6 +442,7 @@ var EVENTS = {
     placement: "prompt-input"
   },
   PreToolUse: {
+    placement: "tool-result",
     tool: true
   },
   PostToolUse: {
@@ -594,7 +616,8 @@ var EVENTS2 = {
     placement: "prompt-input"
   },
   PreToolUse: {
-    lifts: ["turn_id", "tool_name"]
+    lifts: ["turn_id", "tool_name"],
+    placement: "tool-result"
   },
   PostToolUse: {
     lifts: ["turn_id", "tool_name"],
@@ -650,7 +673,7 @@ var codex = defineCodec("codex", {
       throw inputInvalid2(`Codex ${event} input: ${key} is ${typeName2(value)}, expected a string`);
     }
     const toolName = stringField2(input, "tool_name");
-    const hasTool = lifts.includes("tool_name") && toolName !== undefined && "tool_input" in input;
+    const hasTool = lifts.includes("tool_name") && toolName !== undefined && input.tool_input !== undefined;
     return createInvocation({
       host: HOST2,
       nativeEvent: event,
@@ -674,6 +697,7 @@ var codex = defineCodec("codex", {
       throw unsupported3("Codex PreToolUse cannot deliver tool-permission and tool-input together: Codex fails the hook on updatedInput beside deny, and its allow beside updatedInput grants nothing");
     }
     let specific;
+    let context;
     let systemMessage;
     for (const effect of effects) {
       switch (effect.kind) {
@@ -686,7 +710,7 @@ var codex = defineCodec("codex", {
           systemMessage = effect.text;
           break;
         case "add-context":
-          specific = encodeContext(event, effect);
+          context = encodeContext(event, effect);
           break;
         case "tool-permission":
           if (event !== "PreToolUse")
@@ -705,8 +729,9 @@ var codex = defineCodec("codex", {
       }
     }
     const output = {};
-    if (specific !== undefined)
-      output.hookSpecificOutput = { hookEventName: event, ...specific };
+    if (specific !== undefined || context !== undefined) {
+      output.hookSpecificOutput = { hookEventName: event, ...specific, ...context };
+    }
     if (systemMessage !== undefined)
       output.systemMessage = systemMessage;
     return `${JSON.stringify(output)}

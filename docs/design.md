@@ -882,7 +882,7 @@ manager on the user's machine; the plugin ships its bundles.
 
 - **Pin:** `package.json` → `gettyBun` (`contractVersion` 1, `bunVersion` 1.4.5,
   `platforms: ["linux"]`). `bootstrap/getty-bun.sh` and `getty-bun.ps1` are byte
-  copies of the `getty-bun-install` render of agent-bun-runtime v0.3.0 and carry the
+  copies of the `getty-bun-install` render of agent-bun-runtime v0.3.3 and carry the
   same pin with the archives' checksums; a test compares copy and render, another
   the pin block with `package.json`. They are never edited by hand.
 - **The starter is the only installer.** `run <entry>` installs the pinned Bun if
@@ -898,7 +898,7 @@ manager on the user's machine; the plugin ships its bundles.
   the watcher), `dist/watch.js`, `dist/cli.js` (behind `bin/loadguard`),
   `dist/latency.js` (behind `ts/latency.sh`), `dist/driver.js` (tests only).
   Built with `bun build --target=bun` from `ts/`, the SDK
-  `@getty/agent-bun-runtime` 0.3.0 (exact pin, a dev dependency) bundled in.
+  `@getty/agent-bun-runtime` 0.3.3 (exact pin, a dev dependency) bundled in.
   **`dist/` is committed** and `make test` fails when it differs from a fresh
   build: a plugin directory is a checkout, and what runs must be what was
   reviewed.

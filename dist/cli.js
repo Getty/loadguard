@@ -2337,7 +2337,7 @@ var package_default = {
     test: "bun test ./ts/test/"
   },
   devDependencies: {
-    "@getty/agent-bun-runtime": "0.3.0",
+    "@getty/agent-bun-runtime": "0.3.3",
     "@types/bun": "1.4.5",
     typescript: "7.0.2"
   }
