@@ -1,0 +1,24 @@
+---
+claimed_at: 2026-12-10T05:17:16Z
+claimed_by: loadguard-worker
+class: standard
+completed: 2026-12-10T05:17:11Z
+created: 2026-12-01T08:39:34Z
+id: 32
+priority: medium
+started: 2026-12-01T08:39:36Z
+status: done
+tags:
+- getty-bun
+- tests
+title: Calibration against the live incident snapshots is gone since k30
+updated: 2026-12-10T05:17:16Z
+---
+
+Until k30 a Python test (snapshot.py parse_incident) rebuilt every snapshot under the incident directory of the host and checked the thresholds against it; it skipped itself on hosts without that directory, so it never ran on the recording host. Since k30 the golden class Calibration holds only the 3 excerpts in t/fixtures/incidents (6 calls). Port the incident parser to TS as a bun:test that runs where the incident directory exists (reuben) and skips visibly elsewhere, so a threshold change is checked against all recorded incidents again.
+
+2026-12-10 04:40 Started: ts/test/incidents.test.ts ports the pre-k30 incident parser (loadavg, free -m, PSI only; process sections skipped) and calls underPressure/noRoom/situation on a temp root per snapshot; directory from LOADGUARD_INCIDENT_DIR, visible skip without it. Classification follows the old Calibration test: memory full avg10 bands from k2 (calm <= 2.03, thrash >= 45.47, between otherwise).
+
+2026-12-10 04:52 Done: ts/test/incidents.test.ts (k32). Parser reads only loadavg, free -m, PSI; calls underPressure/noRoom/situation in process on a temp root. Classes = k2 bands of memory full avg10 (calm <= 2.03, thrash >= 45.47, between otherwise), not the limits. Run with the variable: 273 snapshots, 0 unparsed; calm 217 (0 at PSI limit, 0 at swap limit); thrash 53 (53 over PSI 10, 36 over swap 90, 53 refused); between 3 (2 refused by PSI, 1 allowed, named in the output). Margins: calm max full 2.03 / swap 68; thrash min full 45.47. No limit changed. Mutation check: PSI default 50 -> 1 thrash missed (fail); swap default 60 -> 9 calm refused (fail). make test without the variable: 551 pass, 11 skip (this file +1, with a stderr line), 0 fail, 16 files; dist matches. make check-starters green. Docs: design.md, t/fixtures/README.md, CLAUDE.md layout, loadguard-core skill, ci.yml skip comment.
+
+Committed cfeb0c7
