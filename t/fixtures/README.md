@@ -141,6 +141,11 @@ cpu, memory, known from the script, not from the file. No zram data is
 recorded; `Swap:` is the sum of all swap devices (on reuben, per `/proc/swaps` and `/etc/fstab` today:
 3.2 GB zram + 8 GB `/swapfile`).
 
+`ts/test/incidents.test.ts` (k32) parses these sections the same way, from
+these three and, with `LOADGUARD_INCIDENT_DIR` set to the snapshot directory,
+from every snapshot there (read in place, nothing copied; unset → skipped), and
+holds the limits against them.
+
 | File | Role | Why |
 |---|---|---|
 | `20260925-225204.txt` | calm memory, CPU-bound | load 20, cpu some 95 %, memory/io PSI ~0, swap 53 % used, 1.9 GB available |

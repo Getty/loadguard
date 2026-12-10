@@ -189,9 +189,9 @@ running), `ts/measure.ts`, `ts/slots.ts`; tests `ts/test/decide.test.ts`,
   `LOADGUARD_HEAVY_SLOTS` **`max(1, nproc/2)`** (CPUs of the affinity, like `nproc`;
   reuben: 8 since 2026-12-05, 2 on its earlier 4 cores). `LOADGUARD_THROTTLE=0` —
   exactly `0` only — switches to pure pass-through.
-- **Derivation** from the 54 snapshots (k2; the Python test that rebuilt each as a
-  `/proc` tree and checked the decision went with k30 — the golden `Calibration` replays
-  the three excerpts committed in `t/fixtures/incidents/`):
+- **Derivation** from the 54 snapshots (k2; checked against every snapshot by
+  `ts/test/incidents.test.ts`, k32 — the Python test that did it went with k30 — and
+  the golden `Calibration` replays the three excerpts committed in `t/fixtures/incidents/`):
   quiet 18× — full avg10 0.00–2.03 %, swap 50.6–68.3 %;
   thrash 36× — full avg10 45.47–84.51 %, swap 91.9–100 %. Exceptions on swap:
   20260816-204258 (no swap at the time) and 20260917-183232 (right after a
@@ -206,6 +206,16 @@ running), `ts/measure.ts`, `ts/slots.ts`; tests `ts/test/decide.test.ts`,
   0.01 %, swap 51 %, zram 98 %, 297 processes → nothing refused.
   Snapshots added since, from the build-up or fading of an incident, lie between
   the two bands; there threshold 10 decides.
+- **Check against the snapshots** (k32): `ts/test/incidents.test.ts` reads the
+  directory named by `LOADGUARD_INCIDENT_DIR` (the path stays out of the repository;
+  unset or missing → the test skips), parses only `loadavg`, `free -m` and PSI of each
+  snapshot, and runs `underPressure()`, `noRoom()` and `situation()` in process on a
+  temporary root. The classes are the k2 bands of `full avg10`, not the limits: calm
+  ≤ 2.03 % must stay under both limits, thrash ≥ 45.47 % must be over one, the
+  snapshots between are named in the output. Run: `LOADGUARD_INCIDENT_DIR=<dir> bun
+  test ./ts/test/incidents.test.ts` (Bun isolation as for `make test`). 2026-12-10:
+  273 snapshots — calm 217 (none at a limit; max full 2.03 %, swap 68 %), thrash 53
+  (PSI limit 53, swap limit 36), between 3 (full 8.47–28.61 %, 2 refused by PSI 10).
 - **No process scan under pressure.** `/proc/<pid>/cmdline` reads the
   argument pages of the foreign process — swapped out during thrash, the reader waits for
   swap IO. A hook timeout does **not** block the command according to the docs: a slow
@@ -506,7 +516,8 @@ files; tests "context line" in `ts/test/decide.test.ts`, `ts/test/hook.test.ts`,
   attempt. No slot scan, so the path reads no foreign process even at rest
   (test: cmdline as a FIFO). In all 54
   snapshots thrash gets the line, quiet stays silent (checked with the C hook;
-  `Calibration` replays the three committed excerpts). Snapshots from the build-up
+  `Calibration` replays the three committed excerpts; `ts/test/incidents.test.ts`
+  checks every snapshot with `LOADGUARD_INCIDENT_DIR`, k32). Snapshots from the build-up
   or fading of an incident lie between the bands; there threshold 10 decides.
 - **Same entry, same hook line:** the handler (`ts/handler.ts`) branches on the
   event — `UserPromptSubmit`/`SessionStart` → line or nothing, `PreToolUse` on

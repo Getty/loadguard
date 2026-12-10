@@ -108,9 +108,11 @@ In `ts/decide.ts`: heavy incoming command **and** (memory `full avg10` ≥
 `LOADGUARD_PSI_FULL` 10 **or** swap used ≥ `LOADGUARD_SWAP_USED` 90 **or** running
 heavy ≥ `LOADGUARD_HEAVY_SLOTS` `max(1, nproc/2)`) → deny. `LOADGUARD_THROTTLE=0`
 → pass-through. Thresholds come from the 54 snapshots (calm full ≤ 2.03 %, swap ≤
-68 %; thrash full ≥ 45.47 %, swap ≥ 92 %); retune only against them. No test
-reads all 54 any more: the golden `Calibration` replays the three excerpts in
-`t/fixtures/incidents/`.
+68 %; thrash full ≥ 45.47 %, swap ≥ 92 %); retune only against them:
+`ts/test/incidents.test.ts` (k32) checks every snapshot of the directory in
+`LOADGUARD_INCIDENT_DIR` (unset → skips; never put the path in the repo) —
+calm under both limits, thrash over one, those between named. Everywhere else
+the golden `Calibration` replays the three excerpts in `t/fixtures/incidents/`.
 
 - Incoming: match in command position (after `;` `&&` `|` newline, `VAR=x`,
   `nice`/`timeout`/`env` …), never a substring — quotes, comments and heredoc

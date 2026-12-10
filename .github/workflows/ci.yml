@@ -77,7 +77,8 @@ jobs:
 
       # Green only when every test file ran. The real-scope tests skip
       # themselves without a user bus, the install test without a mirror
-      # (it runs below): each skip is listed here.
+      # (it runs below), the incident check without LOADGUARD_INCIDENT_DIR
+      # (the snapshots are not in the repository): each skip is listed here.
       - name: The suite ran; what it skipped
         run: |
           grep -E '^\(skip\)|^ *[0-9]+ (pass|skip|fail)$|^Ran ' "$RUNNER_TEMP/test.log" || true
