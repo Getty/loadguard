@@ -1,0 +1,30 @@
+---
+claimed_at: 2026-12-10T04:05:03Z
+claimed_by: loadguard-worker
+class: standard
+completed: 2026-12-10T04:05:03Z
+created: 2026-12-10T03:33:22Z
+id: 37
+priority: high
+started: 2026-12-10T03:33:40Z
+status: done
+tags:
+- getty-bun
+- release
+title: Move to agent-bun-runtime 0.3.3 (SDK, starters, bundles)
+updated: 2026-12-10T04:05:03Z
+---
+
+Consumer move per the 2026-12-10 brief: SDK pin and bun.lock to exactly 0.3.3 (integrity from npm), skilletor source agent-bun-runtime to ref v0.3.3 and a project-scope render, bootstrap/getty-bun.* from that render, dist/ rebuilt (it bundles package.json), version references in CLAUDE.md, docs/design.md and the loadguard-core skill, make test and make check-starters green, one live Claude Code run of the hooks. With it: k36 (docs/codex.md trust), k33 checked against 0.3.3.
+
+2026-12-10 03:50 SDK pin 0.3.3: package.json exact, bun.lock integrity sha512-tLqvv/nvBNddXl4lw3guVZugpnbkadojqaiO3tyrHurK5qdAavXSsFuAyL6sRMa+W+jU20+KidEPk//xSmmBmQ== equals npm view dist.integrity. skilletor source agent-bun-runtime ref v0.3.3 (tag peels to 0199e1b, the lock's git:0199e1b); sync --scope project under a temp HOME rendered getty-bun, getty-bun-install, getty-bun-integration (all ignored by their own .gitignore, nothing newly tracked; house rules untouched). bootstrap/getty-bun.sh and .ps1 copied byte for byte from the render; both equal the it-0.3.3 branch. CI's SKILLETOR_COMMIT 3641b4b renders v0.3.3 byte-identically (starters and requirement.schema.json, run in a throwaway clone with a fresh HOME): left unchanged. make rebuilt dist/ (cli, confine, driver, hook); dist/ equals it-0.3.3 except the bundled package.json string. hooks/ unchanged, so no new Codex trust. make test: 547 pass / 10 skip / 0 fail, 557 tests in 14 files (baseline on main 542/11/0: +4 testkit rows PreToolUse add-context, +1 starter comparison that now runs with the render). Skips: 9 CRLF conformance rows (Windows only), 1 install test 'with a mirror' (LOADGUARD_BUN_MIRROR unset). make check-starters green. Version refs moved to 0.3.3: CLAUDE.md:30-31, docs/design.md:885,901, loadguard-core SKILL.md:27; Changes left alone.
+
+2026-12-10 03:50 k33 against Bun 1.4.5 (isolated env): still broken for loadguard's own Bun.write(Bun.stdout) paths. Probe 'await Bun.write(Bun.stdout, x*N)' appended with >> after a 7-byte line: N=500/1000 exact; N=2000 size 4000 with 1993 NUL; N=4000 size 8000, 3993 NUL; N=65536 size 131072, 65529 NUL. process.stdout.write: exact at every N. Real CLI: bin/loadguard doctor (1034 bytes) >> a 10-byte file -> 2068 bytes, 1024 NUL, text after the hole equals the clean output; help (662 B) and status (297 B) exact. Not broken: > to a fresh file, { printf; bun; } > f (shared offset, prefix kept), stdout+stderr > f 2>&1 (both kept), >> onto a file larger than the output (no truncation). So the damage is NUL padding when the existing file is shorter than the output, threshold between 1000 and 1034 bytes. latency.ts has the same code path, not run (it produces hook calls). Hooks through main() are fixed by SDK 0.3.3 (writeSync). k33 stays valid.
+
+2026-12-10 03:51 Also found (not fixed, outside the card): ts/slot.ts target() for loadguard doctor picks linux-x64-baseline only when the CPU lacks AVX2, but the starter (already 0.3.0, slot selection at getty-bun.sh:291-299) takes an existing linux-x64 slot, then an existing linux-x64-baseline slot, and asks the CPU only when neither exists. 0.3.3 adds the SIGILL fallback (avx2 reported but not honoured -> installs baseline), which makes 'only a baseline slot on an AVX2-reporting CPU' reachable: doctor then reports the slot missing while the hooks run. Not done here: the live Claude Code run of the hooks named in the card body (not in this brief).
+
+2026-12-10 03:51 Done, uncommitted, tree commit-ready: SDK 0.3.3 (package.json, bun.lock with npm's integrity), skilletor ref v0.3.3 and re-rendered starters, dist/ rebuilt, version refs in CLAUDE.md, docs/design.md, loadguard-core skill, k36 docs/codex.md trust paragraph. Verified: make test 547/10/0 (skips: 9 Windows-only CRLF rows, 1 mirror install test), make check-starters green, CI skilletor pin renders v0.3.3 identically (unchanged). k33 still reproduces on Bun 1.4.5 for loadguard's own Bun.write paths (notes above). Proposed subject: Move to agent-bun-runtime 0.3.3: SDK, starters, bundles (k37, k36)
+
+2026-12-10 03:59 Live run, Claude Code 2.1.341 headless (claude -p, haiku, --plugin-dir, isolated HOME/CLAUDE_CONFIG_DIR/GETTY_HOME/BUN_*/XDG_*), 2 sessions, memory full avg10 0.00 before each. S1, empty GETTY_HOME: status line, UserPromptSubmit and PreToolUse(echo hi) exit 0 via run-ready skip ('Bun 1.4.5 linux-x64-baseline is not installed yet', stderr only), model saw nothing, echo ran; async confine cancelled at session end (exit 1, outcome cancelled) mid-install, as known. Installed once with bootstrap/getty-bun.sh ensure (6.8 s, linux-x64-baseline, state ready). S2, LOADGUARD_PSI_FULL=1 LOADGUARD_SWAP_USED=1 (swap 20 % used, no load): async confine exit 0 (~0.5 s; status 'already' - the probe ran inside an existing loadguard scope, no new scope in the journal, by design); SessionStart and UserPromptSubmit additionalContext 'loadguard: memory pressure full=0.0% (limit 1%), swap 20% used (limit 1%). Heavy commands refused until it eases: ...' reached the model (quoted verbatim); PreToolUse echo hi: exit 0, empty stdout, ran; PreToolUse make test (scratch Makefile, echo only): deny, reason 'loadguard: heavy command refused (make test): memory pressure full=0.0% (limit 1%), swap 20% used (limit 1%), zram 26% full. Wait and retry later; light commands (git status, ls, cat) still run.' shown to the model as 'PreToolUse:Bash hook error: <reason>' (Claude Code's documented framing of a deny), model quoted it and did not retry. Every hook_response exit 0/success except S1's cancelled confine. Hook spans from event stamps: hot hooks 130-285 ms, confine ~500 ms. Cost 0.0018 + 0.0025 USD. Credential copy shredded, temp tree removed, original untouched.
+
+Committed in f9f3fd6
