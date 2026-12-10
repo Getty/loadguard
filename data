@@ -1,0 +1,20 @@
+---
+class: standard
+completed: 2026-12-10T04:04:37Z
+created: 2026-12-09T14:09:21Z
+id: 36
+priority: low
+started: 2026-12-10T04:04:37Z
+status: done
+tags:
+- docs
+- codex
+title: 'docs/codex.md: non-interactive runs can grant hook trust'
+updated: 2026-12-10T04:04:37Z
+---
+
+From the agent-bun-runtime 0.3.3 integration test with codex-cli 0.153.4 (isolated CODEX_HOME, 2026-12-09): hook trust can be granted without the TUI, through codex app-server (hooks/list gives currentHash, config/batchWrite sets hooks.state.<key>.trusted_hash, the entry /hooks writes). docs/codex.md says non-interactive runs cannot grant that trust. Also seen: a reinstall of the same plugin version with changed dist/ and starters kept the trust.
+
+2026-12-10 03:51 docs/codex.md corrected under k37 (uncommitted): codex exec cannot grant trust and skips untrusted hooks silently; codex app-server can (hooks/list gives currentHash, config/batchWrite sets hooks.state.<key>.trusted_hash, the entry /hooks writes); a reinstall of the same plugin version keeps the trust even with changed bundles and starters (codex-cli 0.153.4). Card left in backlog for the main agent.
+
+Committed in f9f3fd6
