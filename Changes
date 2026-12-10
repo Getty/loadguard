@@ -1,6 +1,8 @@
 Revision history for loadguard
 
 {{$NEXT}}
+
+0.11.1    2026-12-10 07:13:31Z
   - loadguard status, doctor, learned, explain and latency append to a file
     with >> and 2>> without NUL bytes in front, also onto a file shorter than
     the output.
