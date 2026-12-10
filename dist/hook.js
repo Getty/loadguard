@@ -2326,6 +2326,30 @@ function unknownHost(host) {
 `;
 }
 
+// ts/output.ts
+import { writeSync as writeSync2 } from "fs";
+async function writeFd2(fd, data) {
+  const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
+  let offset = 0;
+  let wait = 1;
+  while (offset < bytes.byteLength) {
+    let written = 0;
+    try {
+      written = writeSync2(fd, bytes, offset, bytes.byteLength - offset);
+    } catch (e) {
+      if (e.code !== "EAGAIN")
+        throw e;
+    }
+    if (written > 0) {
+      offset += written;
+      wait = 1;
+    } else {
+      await Bun.sleep(wait);
+      wait = Math.min(wait * 2, 50);
+    }
+  }
+}
+
 // ts/handler.ts
 var PLACEMENTS2 = { UserPromptSubmit: "prompt-input", SessionStart: "session-start-input" };
 var NOTHING = { kind: "no-decision" };
@@ -2362,7 +2386,7 @@ function hookOptions(argv, root) {
 async function runHook(host, root, io = {}) {
   const options = hookOptions(host === undefined ? [] : [host], root);
   if (options === null) {
-    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(unknownHost(host));
+    await (io.stderr ?? ((line) => writeFd2(2, line)))(unknownHost(host));
     return 0;
   }
   return main({ ...io, ...options });

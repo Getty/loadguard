@@ -42,6 +42,7 @@ import { children, get, str } from "./cjson.js";
 import { hook, setNproc } from "./decide.js";
 import { runHook } from "./handler.js";
 import { readPressure, zramFill } from "./measure.js";
+import { writeFd } from "./output.js";
 import { bashCommand, parsePayload, readAll } from "./payload.js";
 import { main as cli } from "./commands.js";
 import { reportExplain, reportStatus } from "./report.js";
@@ -94,8 +95,8 @@ if (args.length === 1 && mode === "--report") {
 } else if (args.length >= 4 && mode === "cli") {
   const r = await cli(args.slice(4), async () => new Uint8Array(await Bun.stdin.arrayBuffer()),
     { root: args[1] as string, start: Number(args[2]), me: Number(args[3]) });
-  await Bun.write(Bun.stdout, r.stdout);
-  await Bun.write(Bun.stderr, r.stderr);
+  await writeFd(1, r.stdout);
+  await writeFd(2, r.stderr);
   rc = r.rc;
 } else {
   const buf = await readAll(Bun.stdin.stream());
@@ -135,5 +136,5 @@ if (args.length === 1 && mode === "--report") {
     rc = command !== null ? 64 : 1;
   }
 }
-if (out !== "") await Bun.write(Bun.stdout, toBuffer(out));
+if (out !== "") await writeFd(1, toBuffer(out));
 process.exit(rc);

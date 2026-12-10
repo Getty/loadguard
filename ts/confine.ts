@@ -15,12 +15,13 @@
 // at once, without a watcher.
 import { main } from "@getty/agent-bun-runtime";
 import { codecFor, unknownHost } from "./host.js";
+import { writeFd } from "./output.js";
 import { confine, startWatcher } from "./scope.js";
 
 async function run(): Promise<void> {
   const host = process.argv[2], codec = codecFor(host);
   let sessionId: string | null = null;
-  if (codec === undefined) await Bun.write(Bun.stderr, unknownHost(host));
+  if (codec === undefined) await writeFd(2, unknownHost(host));
   else {
     await main({
       codec,
@@ -32,7 +33,7 @@ async function run(): Promise<void> {
     });
   }
   const status = confine(sessionId);
-  if (process.argv[3] === "--status") await Bun.write(Bun.stdout, status + "\n");
+  if (process.argv[3] === "--status") await writeFd(1, status + "\n");
   startWatcher(status);
 }
 

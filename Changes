@@ -1,6 +1,9 @@
 Revision history for loadguard
 
 {{$NEXT}}
+  - loadguard status, doctor, learned, explain and latency append to a file
+    with >> and 2>> without NUL bytes in front, also onto a file shorter than
+    the output.
   - Built on @getty/agent-bun-runtime 0.3.3; the starters are re-rendered
     from it. Without Info-ZIP unzip, bsdtar or python3 the install, on
     Debian and Ubuntu and on Fedora and its relatives when not root, fetches

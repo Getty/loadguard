@@ -7,15 +7,16 @@
 // Positional arguments only. Exit 0 within the limits, 3 over one, 2 usage
 // or nothing measured.
 import { dirname } from "node:path";
+import { writeFd } from "./output.js";
 import { main } from "./timing.js";
 
 let rc = 2;
 try {
   const r = main(process.argv.slice(2), dirname(import.meta.dir), process.execPath, process.env);
-  if (r.stdout !== "") await Bun.write(Bun.stdout, r.stdout);
-  if (r.stderr !== "") await Bun.write(Bun.stderr, r.stderr);
+  if (r.stdout !== "") await writeFd(1, r.stdout);
+  if (r.stderr !== "") await writeFd(2, r.stderr);
   rc = r.rc;
 } catch (e) {
-  await Bun.write(Bun.stderr, `loadguard latency: ${e instanceof Error ? e.message : String(e)}\n`);
+  await writeFd(2, `loadguard latency: ${e instanceof Error ? e.message : String(e)}\n`);
 }
 process.exit(rc);

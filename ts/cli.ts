@@ -12,14 +12,15 @@
 // Positional arguments only: under the getty-bun starter no entry argument
 // begins with "-". Exit 0, 1 (a problem found or an error), 2 (usage).
 import { main } from "./commands.js";
+import { writeFd } from "./output.js";
 
 let rc = 1;
 try {
   const r = await main(process.argv.slice(2), async () => new Uint8Array(await Bun.stdin.arrayBuffer()));
-  if (r.stdout !== "") await Bun.write(Bun.stdout, r.stdout);
-  if (r.stderr !== "") await Bun.write(Bun.stderr, r.stderr);
+  if (r.stdout !== "") await writeFd(1, r.stdout);
+  if (r.stderr !== "") await writeFd(2, r.stderr);
   rc = r.rc;
 } catch (e) {
-  await Bun.write(Bun.stderr, `loadguard: ${e instanceof Error ? e.message : String(e)}\n`);
+  await writeFd(2, `loadguard: ${e instanceof Error ? e.message : String(e)}\n`);
 }
 process.exit(rc);

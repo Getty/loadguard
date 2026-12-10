@@ -2326,6 +2326,30 @@ function unknownHost(host) {
 `;
 }
 
+// ts/output.ts
+import { writeSync as writeSync2 } from "fs";
+async function writeFd2(fd, data) {
+  const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
+  let offset = 0;
+  let wait = 1;
+  while (offset < bytes.byteLength) {
+    let written = 0;
+    try {
+      written = writeSync2(fd, bytes, offset, bytes.byteLength - offset);
+    } catch (e) {
+      if (e.code !== "EAGAIN")
+        throw e;
+    }
+    if (written > 0) {
+      offset += written;
+      wait = 1;
+    } else {
+      await Bun.sleep(wait);
+      wait = Math.min(wait * 2, 50);
+    }
+  }
+}
+
 // ts/handler.ts
 var PLACEMENTS2 = { UserPromptSubmit: "prompt-input", SessionStart: "session-start-input" };
 var NOTHING = { kind: "no-decision" };
@@ -2362,14 +2386,14 @@ function hookOptions(argv, root) {
 async function runHook(host, root, io = {}) {
   const options = hookOptions(host === undefined ? [] : [host], root);
   if (options === null) {
-    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(unknownHost(host));
+    await (io.stderr ?? ((line) => writeFd2(2, line)))(unknownHost(host));
     return 0;
   }
   return main({ ...io, ...options });
 }
 
 // ts/learnlist.ts
-import { closeSync as closeSync3, constants as constants4, existsSync as existsSync2, fsyncSync, mkdirSync as mkdirSync2, openSync as openSync3, readFileSync as readFileSync2, readSync as readSync3, renameSync as renameSync2, statSync as statSync2, unlinkSync, writeSync as writeSync2 } from "fs";
+import { closeSync as closeSync3, constants as constants4, existsSync as existsSync2, fsyncSync, mkdirSync as mkdirSync2, openSync as openSync3, readFileSync as readFileSync2, readSync as readSync3, renameSync as renameSync2, statSync as statSync2, unlinkSync, writeSync as writeSync3 } from "fs";
 
 // ts/libc.ts
 import { CString, dlopen, FFIType, read } from "bun:ffi";
@@ -2990,7 +3014,7 @@ function rewrite(path, entries) {
       const data = Buffer.from(entries.map((e) => JSON.stringify(e) + `
 `).join(""), "utf8");
       for (let n = 0;n < data.length; )
-        n += writeSync2(fd, data, n);
+        n += writeSync3(fd, data, n);
       fsyncSync(fd);
     } finally {
       closeSync3(fd);
@@ -3773,7 +3797,7 @@ function scopeCall(text) {
 }
 
 // ts/watcher.ts
-import { closeSync as closeSync4, fsyncSync as fsyncSync2, ftruncateSync, mkdirSync as mkdirSync3, openSync as openSync4, readFileSync as readFileSync4, readlinkSync as readlinkSync2, renameSync as renameSync3, unlinkSync as unlinkSync2, writeSync as writeSync3, constants as constants6 } from "fs";
+import { closeSync as closeSync4, fsyncSync as fsyncSync2, ftruncateSync, mkdirSync as mkdirSync3, openSync as openSync4, readFileSync as readFileSync4, readlinkSync as readlinkSync2, renameSync as renameSync3, unlinkSync as unlinkSync2, writeSync as writeSync4, constants as constants6 } from "fs";
 import { setPriority as setPriority2 } from "os";
 var TICK_S = 2;
 var RUNS = 16;
@@ -3971,7 +3995,7 @@ function lastSeen(o) {
 }
 function writeAll(fd, data) {
   for (let off = 0;off < data.length; )
-    off += writeSync3(fd, data, off, data.length - off);
+    off += writeSync4(fd, data, off, data.length - off);
 }
 function writeLessons(path, all) {
   const tmp = path + "." + process.pid + ".tmp";
@@ -4322,8 +4346,8 @@ if (args.length === 1 && mode === "--report") {
   rc = await runHook(args[1], utf8Bytes(args[2]));
 } else if (args.length >= 4 && mode === "cli") {
   const r = await main2(args.slice(4), async () => new Uint8Array(await Bun.stdin.arrayBuffer()), { root: args[1], start: Number(args[2]), me: Number(args[3]) });
-  await Bun.write(Bun.stdout, r.stdout);
-  await Bun.write(Bun.stderr, r.stderr);
+  await writeFd2(1, r.stdout);
+  await writeFd2(2, r.stderr);
   rc = r.rc;
 } else {
   const buf = await readAll(Bun.stdin.stream());
@@ -4367,5 +4391,5 @@ if (args.length === 1 && mode === "--report") {
   }
 }
 if (out !== "")
-  await Bun.write(Bun.stdout, toBuffer(out));
+  await writeFd2(1, toBuffer(out));
 process.exit(rc);

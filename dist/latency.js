@@ -2,6 +2,30 @@
 // ts/latency.ts
 import { dirname } from "path";
 
+// ts/output.ts
+import { writeSync } from "fs";
+async function writeFd(fd, data) {
+  const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
+  let offset = 0;
+  let wait = 1;
+  while (offset < bytes.byteLength) {
+    let written = 0;
+    try {
+      written = writeSync(fd, bytes, offset, bytes.byteLength - offset);
+    } catch (e) {
+      if (e.code !== "EAGAIN")
+        throw e;
+    }
+    if (written > 0) {
+      offset += written;
+      wait = 1;
+    } else {
+      await Bun.sleep(wait);
+      wait = Math.min(wait * 2, 50);
+    }
+  }
+}
+
 // ts/timing.ts
 import { readFileSync } from "fs";
 import { join } from "path";
@@ -243,12 +267,12 @@ var rc = 2;
 try {
   const r = main(process.argv.slice(2), dirname(import.meta.dir), process.execPath, process.env);
   if (r.stdout !== "")
-    await Bun.write(Bun.stdout, r.stdout);
+    await writeFd(1, r.stdout);
   if (r.stderr !== "")
-    await Bun.write(Bun.stderr, r.stderr);
+    await writeFd(2, r.stderr);
   rc = r.rc;
 } catch (e) {
-  await Bun.write(Bun.stderr, `loadguard latency: ${e instanceof Error ? e.message : String(e)}
+  await writeFd(2, `loadguard latency: ${e instanceof Error ? e.message : String(e)}
 `);
 }
 process.exit(rc);

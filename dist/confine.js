@@ -790,6 +790,30 @@ function unknownHost(host) {
 `;
 }
 
+// ts/output.ts
+import { writeSync as writeSync2 } from "fs";
+async function writeFd2(fd, data) {
+  const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
+  let offset = 0;
+  let wait = 1;
+  while (offset < bytes.byteLength) {
+    let written = 0;
+    try {
+      written = writeSync2(fd, bytes, offset, bytes.byteLength - offset);
+    } catch (e) {
+      if (e.code !== "EAGAIN")
+        throw e;
+    }
+    if (written > 0) {
+      offset += written;
+      wait = 1;
+    } else {
+      await Bun.sleep(wait);
+      wait = Math.min(wait * 2, 50);
+    }
+  }
+}
+
 // ts/scope.ts
 import { spawn } from "child_process";
 import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "fs";
@@ -1275,7 +1299,7 @@ async function run2() {
   const host = process.argv[2], codec = codecFor(host);
   let sessionId = null;
   if (codec === undefined)
-    await Bun.write(Bun.stderr, unknownHost(host));
+    await writeFd2(2, unknownHost(host));
   else {
     await main({
       codec,
@@ -1288,7 +1312,7 @@ async function run2() {
   }
   const status = confine(sessionId);
   if (process.argv[3] === "--status")
-    await Bun.write(Bun.stdout, status + `
+    await writeFd2(1, status + `
 `);
   startWatcher(status);
 }

@@ -8,6 +8,7 @@ import { type HookEffect, type HookHandler, main, type MainOptions } from "@gett
 import { type Bytes, cstr, toBuffer, utf8Bytes } from "./bytes.js";
 import { newVerdict, objection, situation } from "./decide.js";
 import { codecFor, unknownHost } from "./host.js";
+import { writeFd } from "./output.js";
 import { MAX_PAYLOAD } from "./payload.js";
 
 const PLACEMENTS = { UserPromptSubmit: "prompt-input", SessionStart: "session-start-input" } as const;
@@ -72,7 +73,7 @@ export function hookOptions(argv: readonly string[], root: Bytes): MainOptions |
 export async function runHook(host: string | undefined, root: Bytes, io: Io = {}): Promise<number> {
   const options = hookOptions(host === undefined ? [] : [host], root);
   if (options === null) {
-    await (io.stderr ?? ((line) => Bun.write(Bun.stderr, line)))(unknownHost(host));
+    await (io.stderr ?? ((line) => writeFd(2, line)))(unknownHost(host));
     return 0;
   }
   return main({ ...io, ...options });

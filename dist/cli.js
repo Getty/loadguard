@@ -2877,17 +2877,41 @@ async function main(args, stdin, where = {}) {
   return usage(2);
 }
 
+// ts/output.ts
+import { writeSync as writeSync2 } from "fs";
+async function writeFd(fd, data) {
+  const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
+  let offset = 0;
+  let wait = 1;
+  while (offset < bytes.byteLength) {
+    let written = 0;
+    try {
+      written = writeSync2(fd, bytes, offset, bytes.byteLength - offset);
+    } catch (e) {
+      if (e.code !== "EAGAIN")
+        throw e;
+    }
+    if (written > 0) {
+      offset += written;
+      wait = 1;
+    } else {
+      await Bun.sleep(wait);
+      wait = Math.min(wait * 2, 50);
+    }
+  }
+}
+
 // ts/cli.ts
 var rc = 1;
 try {
   const r = await main(process.argv.slice(2), async () => new Uint8Array(await Bun.stdin.arrayBuffer()));
   if (r.stdout !== "")
-    await Bun.write(Bun.stdout, r.stdout);
+    await writeFd(1, r.stdout);
   if (r.stderr !== "")
-    await Bun.write(Bun.stderr, r.stderr);
+    await writeFd(2, r.stderr);
   rc = r.rc;
 } catch (e) {
-  await Bun.write(Bun.stderr, `loadguard: ${e instanceof Error ? e.message : String(e)}
+  await writeFd(2, `loadguard: ${e instanceof Error ? e.message : String(e)}
 `);
 }
 process.exit(rc);
