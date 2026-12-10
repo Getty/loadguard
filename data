@@ -1,0 +1,31 @@
+---
+class: standard
+completed: 2026-12-10T07:13:16Z
+created: 2026-12-10T06:30:33Z
+id: 41
+priority: high
+started: 2026-12-10T06:31:49Z
+status: done
+tags:
+- docs
+- tests
+- fixtures
+title: Neutralise host names, user name and personal paths (public repo)
+updated: 2026-12-10T07:21:13Z
+---
+
+Hub brief 2026-12-10 (host names and release). The repo is public: no host names, user names, IPs or personal paths in code, tests, docs, fixtures or goldens. Replace hosts in prose by their role ("the recording host", "the test host"), home paths by /home/user and ~/..., Claude Code project folders by -home-user-..., the user by `user`; rename files, directories and functions carrying a host name, every reference along. Recorded fixtures and goldens get the same replacement everywhere the value occurs; content-addressed golden objects are re-keyed. Git history is not rewritten. Afterwards git grep finds nothing; make test green, dist/ equal to a fresh build. Release 0.11.1 is a separate card step for the release-manager.
+
+2026-12-10 06:36 Fixtures and goldens neutralised by a one-off script outside the repo: home path, project-folder form and user name replaced in payload and expected output alike (base64 chunk in objects.jsonl decoded/re-encoded); objects.jsonl re-keyed with its own scheme (sha1 of the sorted JSON without id, 12 hex) bottom-up: 723 of 1815 objects, no merges, trees/after ids remapped. Calm proc fixture renamed host-recorded-20260926, the session helper in launcher.test.ts renamed recordedSession. Prose: recording host / test host. Next: make + make test.
+
+2026-12-10 06:45 Run 1: 547 pass / 11 skip / 4 fail, both failures path-length effects of the 1-byte shorter home: (a) Edges test_odd_processes, 12 calls with the full home path: the holder's 156-byte cut no longer lands inside a 2-byte character, so the holder stays valid UTF-8 and shows its characters instead of '?' (the '~' calls still cut mid-character and keep that case); expectation updated to what the rule gives. (b) LearnedHook test_unusable_list_is_empty: the over-1-MiB list fell under 1 MiB; repeat count re-derived with the recording's own recipe (1 MiB // line + 1: 5608 -> 5638), 4 objects re-keyed. Both replay green in isolation. Leaving CLAUDE.md, the house rules file and the worker agent file to the main agent (instruction/config files); exact text in the report.
+
+Done (not committed): fixtures, goldens, tests, docs, fixture README, loadguard-core skill and ts comments neutralised; calm proc fixture renamed host-recorded-20260926 (git mv, staged); objects.jsonl re-keyed with its own scheme, 723 + 4 objects, trees/after ids remapped; golden README says so. Two expectations changed beyond string substitution, both from the 1-byte shorter home (see notes). make: dist unchanged. make test on Bun 1.4.5 in temp homes: 551 pass / 11 skip / 0 fail, dist matches; with LOADGUARD_INCIDENT_DIR: 552 / 10 / 0 (273 snapshots, 0 unparsed). Left for the main agent: CLAUDE.md (2 lines), the loadguard house rules file (2 lines), the worker agent file (1 line) - instruction/config files, proposed text in the report; Changes left to the release-manager. Also found: another host-like name in docs and the harness skill (an 8-core lab VM), and a second user name in the CliDoctor goldens and golden.ts (RECORDED_USER) - not changed, maintainer to decide.
+
+2026-12-10 06:55 Round 2: the lab host named by role in docs and both loadguard skills (defined in design.md's first paragraph); the watchdog script named by role. Recording run's user in the CliDoctor trees: NOT renamed to 'user' - golden.ts renames a linger file of RECORDED_USER to the replaying user in every tree, and the Confine/FailOpen/Delegation/... trees already hold linger/user for confine's own user 'user' (round 1); with RECORDED_USER='user' the Confine replay failed (verified: 10 of 39 calls). Chose a distinct neutral name 'recorder' (RECORDED_USER and the linger entry); 23 objects re-keyed with the same script. Next: make + make test.
+
+Round 2 done (not committed): the lab host and the watchdog script named by role; the recording run's user in the CliDoctor trees is 'recorder' (not 'user': it collides with confine's fixture user in the linger trees, Confine replay failed with it; see note), 23 objects re-keyed. make: dist unchanged. make test (Bun 1.4.5, temp homes): 551 pass / 11 skip / 0 fail, dist matches. With LOADGUARD_INCIDENT_DIR: first run 551 / 10 / 1 fail (watcher CPU bound on the real-scope test, 213 ms against 200 ms, timing only, dist unchanged), rerun 552 / 10 / 0, 273 snapshots, 0 unparsed. Main grep: 8 lines (2 author email, 6 in Changes); lab-host/user/watchdog grep: 0.
+
+2026-12-10 07:13 Committed as e7ab7bc.
+
+2026-12-10 07:21 Recommitted with a reworded message as 2f75e11 (replaces e7ab7bc); the release stamp is 39bc968.
