@@ -1,0 +1,15 @@
+---
+class: standard
+created: 2026-12-10T03:56:14Z
+id: 38
+priority: low
+status: backlog
+tags:
+- getty-bun
+- cli
+title: 'doctor: slot.ts picks the baseline slot only without AVX2, the starter takes
+  any existing slot'
+updated: 2026-12-10T03:56:14Z
+---
+
+Found in k37 (0.3.3 move). ts/slot.ts target() for loadguard doctor chooses linux-x64-baseline only when the CPU lacks AVX2. The starter (since 0.3.0, slot selection in getty-bun.sh) takes an existing linux-x64 slot, then an existing linux-x64-baseline slot, and asks the CPU only when neither exists. 0.3.3 adds the fallback for CPUs that report AVX2 but cannot run it (installs baseline), which makes "only a baseline slot on an AVX2-reporting CPU" reachable: doctor then reports the slot missing while the hooks run fine. Fix: follow the starter order in slot.ts, with a fixture test for that case.
