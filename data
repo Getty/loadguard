@@ -1,0 +1,22 @@
+---
+class: standard
+completed: 2026-12-11T02:41:47Z
+created: 2026-12-10T07:12:29Z
+id: 42
+priority: low
+started: 2026-12-11T02:32:45Z
+status: done
+tags:
+- tests
+- flaky
+title: 'make test: watcher CPU-time check exceeds its 200 ms limit under host load'
+updated: 2026-12-11T02:41:52Z
+---
+
+Seen once during k41 (2026-12-10): "dist/watch.js on a real scope > watches until the session is gone" measured 213 ms watcher CPU time against its 200 ms limit; passed on the rerun, no code change in between. Not one of the two timeout tests of k39. Decide whether the limit needs headroom or the measurement should discount host load.
+
+2026-12-11 02:36 Done, see report. make test: 551 pass, 11 skip, 0 fail; dist matches fresh build.
+
+2026-12-11 02:37 Chose headroom: limit 200 ms -> 400 ms; a spinning watcher burns about 2 s, so a regression is still caught.
+
+2026-12-11 02:41 Committed in 9592c8e
