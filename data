@@ -1,0 +1,19 @@
+---
+class: standard
+completed: 2026-12-11T02:41:37Z
+created: 2026-12-10T05:11:36Z
+id: 40
+priority: low
+started: 2026-12-11T02:32:39Z
+status: done
+tags:
+- docs
+title: 'Docs drift after k32: how-it-works snapshot count, worker agent skip list'
+updated: 2026-12-11T02:41:42Z
+---
+
+After k32 (incident check against every snapshot): docs/how-it-works.md still speaks only of the 54 snapshots the limits were derived from (correct as history, but could say they are now checked against all recorded snapshots by ts/test/incidents.test.ts); .claude/agents/loadguard-worker.md lists the skips to report (mirror, starter render) without the new incident skip (LOADGUARD_INCIDENT_DIR unset). Agent file is the worker lane.
+
+2026-12-11 02:37 Done, see report. make test: 551 pass, 11 skip, 0 fail; dist matches fresh build.
+
+2026-12-11 02:41 Committed in 9592c8e
