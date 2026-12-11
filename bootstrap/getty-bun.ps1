@@ -368,26 +368,61 @@ function Save-Archive([string]$Url, [string]$Part, [int]$WindowSeconds = 60) {
     $file = $null
     $done = $false
     try {
-        # http(s) gives an HttpWebRequest, file:// a FileWebRequest without UserAgent,
-        # ReadWriteTimeout and ranges; the stall bound below applies to the stream of either.
-        $request = [System.Net.WebRequest]::Create($Url)
-        $request.Timeout = $windowMs
-        if ($request -is [System.Net.HttpWebRequest]) {
-            $request.UserAgent = 'getty-bun'
-            $request.ReadWriteTimeout = $windowMs
-            if ($offset -gt 0) { $request.AddRange($offset) }
-        }
-        try {
-            $response = $request.GetResponse()
-        } catch {
-            $cause = Get-Cause $_.Exception
-            if ($offset -gt 0 -and $cause -is [System.Net.WebException] -and $cause.Response -is [System.Net.HttpWebResponse] -and
-                [int]$cause.Response.StatusCode -eq 416) {
-                Close-Quietly $cause.Response
-                $done = $true
-                return
+        # Redirects are followed here, not by .NET (k93): .NET Framework (5.1) follows an
+        # https URL's redirect to http://, so an https mirror must not lead to a request in
+        # plain text; every hop of it stays on https, checked before the next request. Only
+        # http and https are followed, at most 50 hops (both .NETs' default). The response
+        # window covers the whole chain, as .NET's own redirects did: each hop's Timeout is
+        # what is left of it. ReadWriteTimeout bounds the body's reads only and stays.
+        $secure = ([System.Uri]$Url).Scheme -eq 'https'
+        $current = $Url
+        $hops = 0
+        $waited = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($true) {
+            $left = $windowMs - $waited.ElapsedMilliseconds
+            if ($left -le 0) { Fail ('download of ' + $Url + ' failed: no response within ' + $WindowSeconds + ' s (' + $hops + ' redirects)') }
+            # http(s) gives an HttpWebRequest, file:// a FileWebRequest without UserAgent,
+            # ReadWriteTimeout and ranges; the stall bound below applies to the stream of either.
+            $request = [System.Net.WebRequest]::Create($current)
+            $request.Timeout = [int]$left
+            if ($request -is [System.Net.HttpWebRequest]) {
+                $request.UserAgent = 'getty-bun'
+                $request.ReadWriteTimeout = $windowMs
+                $request.AllowAutoRedirect = $false
+                if ($offset -gt 0) { $request.AddRange($offset) }
             }
-            throw
+            try {
+                $response = $request.GetResponse()
+            } catch {
+                $cause = Get-Cause $_.Exception
+                if ($offset -gt 0 -and $cause -is [System.Net.WebException] -and $cause.Response -is [System.Net.HttpWebResponse] -and
+                    [int]$cause.Response.StatusCode -eq 416) {
+                    Close-Quietly $cause.Response
+                    $done = $true
+                    return
+                }
+                throw
+            }
+            if (-not ($response -is [System.Net.HttpWebResponse])) { break }
+            $status = [int]$response.StatusCode
+            if ($status -lt 300 -or $status -gt 399) { break }
+            $location = $response.Headers['Location']
+            try { $request.Abort() } catch { }
+            Close-Quietly $response
+            $response = $null
+            if (@(300, 301, 302, 303, 307, 308) -notcontains $status -or [string]::IsNullOrEmpty($location)) {
+                Fail ('download of ' + $Url + ' failed: the server answered ' + $status + ' from ' + $current + ' without a redirect to follow')
+            }
+            $next = [System.Uri]::new([System.Uri]$current, $location)
+            if ($secure -and $next.Scheme -ne 'https') {
+                Fail ('download of ' + $Url + ' failed: refused the redirect from ' + $current + ' to ' + $next.AbsoluteUri + ', which is not https')
+            }
+            if ($next.Scheme -ne 'http' -and $next.Scheme -ne 'https') {
+                Fail ('download of ' + $Url + ' failed: refused the redirect from ' + $current + ' to ' + $next.AbsoluteUri + ', which is not http or https')
+            }
+            $hops++
+            if ($hops -gt 50) { Fail ('download of ' + $Url + ' failed: more than 50 redirects') }
+            $current = $next.AbsoluteUri
         }
         $append = $false
         if ($offset -gt 0 -and $response -is [System.Net.HttpWebResponse] -and [int]$response.StatusCode -eq 206) {

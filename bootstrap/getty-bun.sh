@@ -1057,7 +1057,10 @@ install_locked() {
 
   check_members
   mkdir -p -- "$stage/slot/bin" 2>/dev/null || fail "cannot create $stage/slot/bin"
-  extract_member </dev/null 2>/dev/null >"$stage/slot/bin/bun" 9>&- ||
+  # The redirections go on a subshell, which takes them in the child: on a function call
+  # they stay on this shell while it waits, and dash and BusyBox sh (bash for INT) run a
+  # signal's trap there, so its one line went to /dev/null (k88).
+  (extract_member) </dev/null 2>/dev/null >"$stage/slot/bin/bun" 9>&- ||
     fail "cannot extract $pin_member from $url ($unzipper failed)"
   chmod 755 "$stage/slot/bin/bun" 2>/dev/null || fail "cannot chmod $stage/slot/bin/bun"
 
@@ -1100,20 +1103,115 @@ install_locked() {
 # does not start with less than 30 s left. The
 # fetcher runs under watch_job. Neither holds the lock (fd 9) nor the caller's stdin,
 # stdout or stderr.
+# From an https:// URL a redirect goes to https:// only (k93): the pinned SHA256 guards
+# the bytes either way, this keeps the download off plain http. curl refuses any other
+# scheme itself (--proto-redir, curl 7.21.0 per curl's docs/options-in-versions); a curl
+# that does not report the refused URL in %{url_effective} gets the generic line, exit 1.
+# wget has no such switch outside recursive mode (--https-only is read only there), so it
+# runs each hop with --max-redirect=0 -S, and the starter follows a Location to https://
+# itself, at most 50 (curl's default), and refuses any other before it is requested.
 fetch() {
   time_left
   dl_secs=$_left
   if [ -n "$dl_secs" ] && [ "$dl_secs" -lt 30 ]; then
     fail "download of $url not started: only $dl_secs s left of the install's time limit (lock wait + 270 s); the next start tries again"
   fi
+  _tls=
+  case $url in [Hh][Tt][Tt][Pp][Ss]://*) _tls=1 ;; esac
   if [ "$fetcher" = curl ]; then
+    if [ -n "$_tls" ]; then set -- --proto =https --proto-redir =https -w '%{url_effective}' "$@"; fi
     set -- curl -q -fsS -L --connect-timeout 30 --speed-limit 1024 --speed-time 60 "$@" -o "$part" "$url"
     if [ -n "$dl_secs" ]; then set -- "$@" --max-time "$dl_secs"; fi
-  else
-    set -- wget --no-config -nv -T 60 "$@" -O "$part" "$url"
-    if [ -n "$dl_secs" ] && timeout_fg; then set -- timeout --foreground "$dl_secs" "$@"; fi
+    fetch_job "$@"
+    # curl's exit 1 (unsupported protocol) with a non-https effective URL: the refused hop
+    if [ "$_rc" -eq 1 ] && [ -n "$_tls" ]; then
+      _loc=$(cat -- "$stage/download.out" 2>/dev/null)
+      case $_loc in
+        '' | [Hh][Tt][Tt][Pp][Ss]://*) ;;
+        *) fail "download of $url failed: refused the redirect to $(one_line "$_loc"), which is not https" ;;
+      esac
+    fi
+    return 0
   fi
-  "$@" </dev/null >/dev/null 2>"$stage/download.err" 9>&- &
+  if [ -z "$_tls" ]; then
+    wget_hop "$url" "$@"
+    return 0
+  fi
+  _from=$url
+  _hops=0
+  while :; do
+    wget_hop "$_from" -S --max-redirect=0 "$@"
+    # 8: an error response; a redirect only when the last status is 3xx with a Location.
+    # -S prints each response's header lines indented by two spaces.
+    [ "$_rc" -eq 8 ] || return 0
+    # shellcheck disable=SC2016 # sed code, not shell
+    _loc=$(sed -n '
+/^  HTTP\/[^ ]* [0-9]/{
+s/^  HTTP\/[^ ]* \([0-9]*\).*/\1/
+h
+}
+/^  [Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:/{
+s/^  [^:]*: *//
+H
+}
+${
+x
+p
+}' "$stage/download.err" 2>/dev/null)
+    case $_loc in 3??"$nl"?*) ;; *) return 0 ;; esac
+    _loc=${_loc##*"$nl"}
+    _hops=$((_hops + 1))
+    [ "$_hops" -le 50 ] || fail "download of $url failed: more than 50 redirects"
+    # An absolute https URL, a network-path or path reference (https by definition), else
+    # a scheme other than https: refused.
+    case $_loc in
+      [Hh][Tt][Tt][Pp][Ss]://*) _to=$_loc ;;
+      //*) _to=https:$_loc ;;
+      /*)
+        _r=${_from#*://}
+        _to=https://${_r%%[/?#]*}$_loc
+        ;;
+      *)
+        case ${_loc%%[/?#]*} in
+          *:*) fail "download of $url failed: refused the redirect from $(one_line "$_from") to $(one_line "$_loc"), which is not https" ;;
+        esac
+        _b=${_from%%[?#]*}
+        case $_loc in
+          [?#]*) _to=$_b$_loc ;;
+          *)
+            case ${_b#*://} in
+              */*) _to=${_b%/*}/$_loc ;;
+              *) _to=$_b/$_loc ;;
+            esac
+            ;;
+        esac
+        ;;
+    esac
+    _from=$_to
+  done
+}
+
+# One wget run for URL $1 with the extra arguments after it, bounded by what is left of
+# the install's time limit; none left (a later hop): _rc 124, as timeout(1) gives.
+wget_hop() {
+  _wu=$1
+  shift
+  set -- wget --no-config -nv -T 60 "$@" -O "$part" "$_wu"
+  time_left
+  if [ -n "$_left" ]; then
+    if [ "$_left" -lt 1 ]; then
+      _rc=124
+      return 0
+    fi
+    if timeout_fg; then set -- timeout --foreground "$_left" "$@"; fi
+  fi
+  fetch_job "$@"
+}
+
+# Runs the fetcher "$@" in the background under watch_job: stdout to download.out (curl's
+# -w), stderr to download.err.
+fetch_job() {
+  "$@" </dev/null >"$stage/download.out" 2>"$stage/download.err" 9>&- &
   dl_pid=$!
   watch_job
 }
@@ -1247,7 +1345,13 @@ unset BUN_OPTIONS BUN_INSPECT_PRELOAD BUN_INSPECT BUN_INSPECT_CONNECT_TO NODE_PA
 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 export BUN_RUNTIME_TRANSPILER_CACHE_PATH
 
-_u=$(uname -sm 2>/dev/null) || fail "uname failed"
+# Git for Windows' usr\bin\bash.exe started without a login shell (no -l, not through the
+# bin\bash.exe wrapper) has no /usr/bin on PATH, so there is no uname (k98).
+_u=$(uname -sm 2>/dev/null) || {
+  command -v uname >/dev/null 2>&1 ||
+    fail "uname not found on PATH; under Git Bash start bin\\bash.exe or bash -l (usr\\bin\\bash.exe without a login shell has no /usr/bin on PATH)"
+  fail "uname failed"
+}
 os=${_u%% *}
 mach=${_u##* }
 case $os in

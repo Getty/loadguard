@@ -5,7 +5,7 @@
 // Not Bun.write(Bun.stdout|Bun.stderr): on Bun 1.4.5 it writes at a block
 // offset, so `>>` onto a file shorter than the output pads it with NUL (a
 // 6 KB `loadguard learned` onto 9 bytes gave 12 KB, 6 KB of it NUL). This
-// is the SDK's writeFd (@getty/agent-bun-runtime 0.3.3, dist/output.js),
+// is the SDK's writeFd (@getty/agent-bun-runtime 0.3.4, dist/output.js),
 // which its package does not export: write(2) at the descriptor's own
 // position, a partial write continued at the next byte, EAGAIN (a full
 // non-blocking pipe) retried after 1 ms, doubling up to 50 ms.
