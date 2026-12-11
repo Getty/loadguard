@@ -1,0 +1,24 @@
+---
+claimed_at: 2026-12-11T04:29:20Z
+claimed_by: loadguard
+class: standard
+completed: 2026-12-11T04:29:20Z
+created: 2026-12-11T04:19:27Z
+id: 43
+priority: high
+started: 2026-12-11T04:19:36Z
+status: done
+tags:
+- deps
+- starters
+title: Umstieg auf agent-bun-runtime 0.3.4
+updated: 2026-12-11T04:29:26Z
+---
+
+SDK, starters and skills to agent-bun-runtime 0.3.4 (https-only mirror redirects, uname hint under Git Bash; SDK unchanged). Bundles rebuilt, version refs updated, hooks unchanged.
+
+2026-12-11 04:24 SDK/lock 0.3.4 (integrity verified vs npm), skilletor ref v0.3.4, starters re-rendered byte-equal, CI pin renders the same, dist rebuilt, version refs updated. make test 551 pass/11 skip/0 fail, check-starters green. Live run next.
+
+2026-12-11 04:25 Done: SDK+lock 0.3.4 (integrity sha512-POytD...Fg== equals npm), skilletor ref v0.3.4, starters byte-equal to render (also under CI pin SKILLETOR_COMMIT), dist/cli.js+driver.js rebuilt, version refs in CLAUDE.md, docs/design.md, loadguard-core SKILL.md, ts/output.ts comment; hooks/ untouched (no new Codex trust). make test 551 pass/11 skip/0 fail (9 CRLF Windows-only, install mirror, incident dir), make check-starters green. Live claude -p haiku run (isolated HOME/config/GETTY_HOME): SessionStart, UserPromptSubmit, light echo ok, make test denied, all hooks exit 0. Changes entry left for release-manager.
+
+2026-12-11 04:29 Committed as 446f322; make test 551 pass/11 skip/0 fail and make check-starters green, rerun by the release-manager.
