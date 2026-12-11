@@ -1,0 +1,20 @@
+---
+class: standard
+completed: 2026-12-11T02:41:28Z
+created: 2026-12-10T05:11:31Z
+id: 39
+priority: low
+started: 2026-12-11T02:32:34Z
+status: done
+tags:
+- tests
+- flaky
+title: 'make test: two subprocess tests hit bun''s 5 s test timeout under host load'
+updated: 2026-12-11T02:41:33Z
+---
+
+Seen 2026-12-10 during the k33/k32 gate: with other sessions on the host (load average 8-9 on 16 vCPUs, PSI memory 0) make test failed twice on timing only: latency.test.ts "memory under pressure: refused before the slot is looked at, measured with force" (5008 ms, 5011 ms) and wiring.test.ts "the hook lines through the starter > claude-code, ready slot: every line answers its recorded payloads" (5008 ms). Alone each takes 1.6-2.9 s, the same on f9f3fd6 and on the k33/k32 tree; the third full run was green (551/11/0). Not caused by k33/k32. Options: an explicit per-test timeout on the subprocess-heavy tests (e.g. 20 s), or fewer runs in the forced latency measurement. Do not raise the hook timeouts themselves.
+
+2026-12-11 02:36 Done, see report. make test: 551 pass, 11 skip, 0 fail; dist matches fresh build.
+
+2026-12-11 02:41 Committed in 9592c8e
