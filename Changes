@@ -1,6 +1,8 @@
 Revision history for loadguard
 
 {{$NEXT}}
+
+0.11.2    2026-12-11 04:29:35Z
   - Built on @getty/agent-bun-runtime 0.3.4; the starters are re-rendered
     from it. From an https mirror the starters follow only https redirects
     and refuse any other target with one "getty-bun: " line. getty-bun.sh
@@ -8,7 +10,7 @@ Revision history for loadguard
     bash -l. The SDK is unchanged, Bun stays 1.4.5 and the hook files are
     unchanged, so Codex asks for no new hook trust.
 
-0.11.1   2026-12-10 07:13:31Z
+0.11.1    2026-12-10 07:13:31Z
   - loadguard status, doctor, learned, explain and latency append to a file
     with >> and 2>> without NUL bytes in front, also onto a file shorter than
     the output.
