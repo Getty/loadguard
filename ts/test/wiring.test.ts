@@ -273,7 +273,8 @@ describe("the hook lines through the starter", () => {
           }
         }
       }
-    });
+      // Subprocess-heavy: alone 1.6-2.9 s, over bun's 5 s default under host load.
+    }, 20_000);
 
     test(`${host}, ready slot: a deny reaches stdout byte for byte`, () => {
       // dist/hook.js has no fixture root, so the same line runs the driver's

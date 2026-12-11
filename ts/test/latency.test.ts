@@ -280,7 +280,8 @@ describe("ts/latency.sh", () => {
     const none = script(["1", "json"], READY, { LOADGUARD_LATENCY_PSI: "/nonexistent/pressure" });
     expect(none.stderr).toStartWith("loadguard latency: no memory pressure figure in /nonexistent/pressure, measuring without that check\n");
     expect(measured(none).n).toBe(1);
-  });
+    // Subprocess-heavy: alone 1.6-2.9 s, over bun's 5 s default under host load.
+  }, 20_000);
 
   test("a ready slot: one JSON line, every series answered as a working hook does", () => {
     const r = script(["json", "3"], READY);

@@ -146,9 +146,12 @@ describe("dist/watch.js on a real scope", () => {
       const code = await Promise.race([watcher.exited, Bun.sleep(6000).then(() => "lingers")]);
       expect(code).toBe(0);
       // Never spinning: Bun's start plus a few reads per 2 s (~20 ms here),
-      // held to the C watcher's bound.
+      // held to the C watcher's bound. Host load inflates the Bun start (213 ms
+      // seen once on a loaded host), so the limit is 400 ms: still far below
+      // what a spinning watcher uses (a busy loop burns ~2 s over the 2 s
+      // tick plus the exit wait).
       const cpu = watcher.resourceUsage()?.cpuTime.total ?? Infinity;
-      expect(Number(cpu)).toBeLessThan(200_000); // µs
+      expect(Number(cpu)).toBeLessThan(400_000); // µs
       expect(existsSync(lock)).toBe(false);
       expect(existsSync(join(tmp, "state"))).toBe(false);
     } finally {

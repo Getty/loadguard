@@ -101,13 +101,15 @@ enough to take that machine down. It says to wait; light commands still run.
 
 The thresholds come from the 54 snapshots above: memory `full avg10` never
 exceeded 2.03 % in the calm ones and never fell below 45.47 % in the thrashing
-ones; swap stayed at or below 68 % calm and reached 92–100 % thrashing. The
-hook runs on Bun, and most of its cost is Bun starting: on an 8-core machine
-the hook line took a median of 24 ms for a light command and 35 ms for a
-heavy one, on a slower 16-vCPU virtual machine 46 to 104 ms for a light one.
+ones; swap stayed at or below 68 % calm and reached 92–100 % thrashing. Since
+then every recorded snapshot is checked against them by
+`ts/test/incidents.test.ts` (it skips where the snapshot directory is not set).
+The hook runs on Bun, and most of its cost is Bun starting: on an 8-core
+machine the hook line took a median of 24 ms for a light command and 35 ms for
+a heavy one, on a slower 16-vCPU virtual machine 46 to 104 ms for a light one.
 `sh ts/latency.sh` in the plugin's directory measures it on your host. Under
-memory pressure it does not look at other processes at all — reading them
-can itself stall on swap.
+memory pressure it does not look at other processes at all — reading them can
+itself stall on swap.
 
 ### Learning what is heavy
 

@@ -37,7 +37,8 @@ is left behind), and `dist/` against a fresh build. After a change under `ts/` r
 - A fresh checkout has no `node_modules/`: `bun install --frozen-lockfile`, in the same
   environment.
 - Report what skipped: the install test needs `LOADGUARD_BUN_MIRROR`, the starter
-  comparison the render of `getty-bun-install` (`skilletor sync --scope project`).
+  comparison the render of `getty-bun-install` (`skilletor sync --scope project`), the
+  incident check `LOADGUARD_INCIDENT_DIR` (unset: it skips).
 
 The decision logic is tested on fixtures (`t/fixtures/`, from the recording host's
 incident snapshots) and against the goldens (`t/golden/`), never by producing real load
