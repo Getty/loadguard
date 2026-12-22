@@ -1,6 +1,11 @@
 Revision history for loadguard
 
 {{$NEXT}}
+  - loadguard doctor picks the getty-bun slot in the starter's order: on x64
+    an existing linux-x64 slot, then an existing linux-x64-baseline slot, and
+    the CPU's AVX2 flag only when neither exists. A machine that reports AVX2
+    and has only the baseline slot shows that slot instead of a missing one.
+    The hook files are unchanged, so Codex asks for no new hook trust.
 
 0.11.2    2026-12-11 04:29:35Z
   - Built on @getty/agent-bun-runtime 0.3.4; the starters are re-rendered

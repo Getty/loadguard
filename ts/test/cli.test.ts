@@ -5,12 +5,12 @@
 // TS watcher, Python's repr and the escaping of learned commands. Every
 // GETTY_HOME, HOME and state directory is a temporary one.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main, pyRepr, shown, USAGE } from "../commands.js";
 import { watcher } from "../learnlist.js";
 import { lockFile } from "../lock.js";
-import { findSlot, PIN } from "../slot.js";
+import { findSlot, PIN, type Slot, type SlotState } from "../slot.js";
 import { addProcess, CALM, cleanup, ROOT, tempDir, THRASH, tree, write } from "./helpers.js";
 
 afterAll(cleanup);
@@ -330,4 +330,58 @@ describe("the getty-bun slot", () => {
     write(slot, "bin/bun", "");
     expect(at()).toMatchObject({ state: "mismatch" }); // empty
   });
+
+  // What stands at each linux-x64 slot path, and what the starter makes of it. null: the CPU decides.
+  type Entry = "ready" | "mismatch" | "dangling";
+  const X64 = "linux-x64", BASE = "linux-x64-baseline";
+  const LAYOUTS: [string, { [X64]?: Entry; [BASE]?: Entry }, string | null, SlotState][] = [
+    ["neither", {}, null, "missing"],
+    ["only baseline", { [BASE]: "ready" }, BASE, "ready"],
+    ["only a mismatching baseline", { [BASE]: "mismatch" }, BASE, "mismatch"],
+    ["only a dangling baseline", { [BASE]: "dangling" }, BASE, "mismatch"],
+    ["only linux-x64", { [X64]: "ready" }, X64, "ready"],
+    ["both", { [X64]: "ready", [BASE]: "ready" }, X64, "ready"],
+    ["a mismatching linux-x64, a ready baseline", { [X64]: "mismatch", [BASE]: "ready" }, X64, "mismatch"],
+    ["a dangling linux-x64, a ready baseline", { [X64]: "dangling", [BASE]: "ready" }, X64, "mismatch"],
+  ];
+
+  function store(layout: { [target: string]: Entry }): string {
+    const getty = tempDir();
+    for (const [target, entry] of Object.entries(layout)) {
+      if (entry === "dangling") {
+        mkdirSync(join(getty, "runtimes/bun", PIN), { recursive: true });
+        symlinkSync(join(getty, "gone"), join(getty, "runtimes/bun", PIN, target));
+        continue;
+      }
+      const slot = slotAt(getty, target);
+      if (entry === "mismatch") continue;
+      write(slot, "receipt.json", `{\n  "version": "${PIN}",\n  "target": "${target}",\n}\n`);
+      write(slot, "bin/bun", "#!/bin/sh\n");
+      chmodSync(join(slot, "bin/bun"), 0o755);
+    }
+    return getty;
+  }
+
+  for (const [name, layout, target, state] of LAYOUTS) {
+    test(`an existing slot goes before the CPU: ${name}`, () => {
+      const getty = store(layout);
+      for (const [flags, byCpu] of [["avx2", X64], ["avx", BASE]] as const) {
+        const want = target ?? byCpu;
+        expect(findSlot({ GETTY_HOME: getty }, host(flags), "linux", "x64")).toEqual({
+          slot: `${getty}/runtimes/bun/${PIN}/${want}`, target: want, state });
+      }
+    });
+
+    // The starter has no fixture root: this machine's CPU, so only one of the two above.
+    test.skipIf(process.arch !== "x64")(`the starter's own status agrees: ${name}`, () => {
+      const getty = store(layout);
+      const p = Bun.spawnSync(["/bin/sh", join(ROOT, "bootstrap", "getty-bun.sh"), "status"],
+        { stdin: "ignore", env: { PATH: "/usr/bin:/bin", HOME: tempDir(), GETTY_HOME: getty } });
+      expect([p.exitCode, p.stderr.toString()]).toEqual([0, ""]);
+      const { pin, ...slot } = JSON.parse(p.stdout.toString()) as { pin: string } & Slot;
+      expect(pin).toBe(PIN);
+      expect(findSlot({ GETTY_HOME: getty })).toEqual(slot);
+      if (target !== null) expect(slot).toMatchObject({ target, state });
+    });
+  }
 });

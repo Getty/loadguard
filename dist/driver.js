@@ -3234,7 +3234,15 @@ function hasAvx2(root) {
       return (" " + line.slice(line.indexOf(":") + 1) + " ").includes(" avx2 ");
   return false;
 }
-function target(root, platform, arch) {
+function slotExists(slot) {
+  try {
+    lstatSync(slot);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function target(slots, root, platform, arch) {
   const a = arch === "x64" ? "x64" : arch === "arm64" ? "aarch64" : arch;
   if (platform !== "linux")
     return { error: `unsupported target ${platform}-${a}` };
@@ -3251,19 +3259,12 @@ function target(root, platform, arch) {
     if (musl !== undefined)
       return { error: `unsupported target linux-${a}-musl (musl libc /lib/${musl}, no glibc ${ld})` };
   }
-  return { target: a === "x64" && !hasAvx2(root) ? "linux-x64-baseline" : `linux-${a}` };
+  if (a === "x64" && !slotExists(`${slots}/linux-x64`) && (slotExists(`${slots}/linux-x64-baseline`) || !hasAvx2(root)))
+    return { target: "linux-x64-baseline" };
+  return { target: `linux-${a}` };
 }
 function state(slot, pin, tgt) {
-  let present = existsSync3(slot);
-  if (!present) {
-    try {
-      lstatSync(slot);
-      present = true;
-    } catch {
-      present = false;
-    }
-  }
-  if (!present)
+  if (!slotExists(slot))
     return "missing";
   try {
     const receipt = slot + "/receipt.json", bun = slot + "/bin/bun";
@@ -3282,10 +3283,11 @@ function findSlot(environ, root = "", platform = process.platform, arch = proces
   const s = store(environ);
   if ("error" in s)
     return s;
-  const t = target(root, platform, arch);
+  const slots = `${s.home === "/" ? "" : s.home}/runtimes/bun/${PIN}`;
+  const t = target(slots, root, platform, arch);
   if ("error" in t)
     return t;
-  const slot = `${s.home === "/" ? "" : s.home}/runtimes/bun/${PIN}/${t.target}`;
+  const slot = `${slots}/${t.target}`;
   return { slot, target: t.target, state: state(slot, PIN, t.target) };
 }
 
