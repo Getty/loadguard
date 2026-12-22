@@ -1,0 +1,33 @@
+---
+class: standard
+completed: 2026-12-22T20:47:30Z
+created: 2026-12-22T02:16:19Z
+id: 44
+priority: low
+started: 2026-12-22T20:28:06Z
+status: done
+tags:
+- tests
+title: Subprocess tests on Bun's default 5 s timeout fail under foreign host load
+updated: 2026-12-22T20:47:36Z
+---
+
+Found in k38. With a host load of 20-30 on 16 cores (other work), two tests that start the driver as a subprocess ran into the default 5 s timeout, one each in two full runs: "above 8 MiB the payload is not parsed" (ts/test/driver.test.ts) and "effects > the bytes, whatever environment the other host would give" (ts/test/hook.test.ts; about 16 driver starts in one test, killed at 5058 ms, rc null). Both pass on repeat. k40 gave other subprocess tests (wiring, latency) 20 s; these two files were left out. Fix: the same 20 s for the tests with many driver starts in hook.test.ts and driver.test.ts, and check decide.test.ts and cli.test.ts for the same pattern.
+
+2026-12-22 02:18 Correction: the 20 s for wiring.test.ts and latency.test.ts came with k39, not k40.
+
+2026-12-22 20:31 Also found, not changed: wiring.test.ts and latency.test.ts still have process-heavy tests on the 5 s default; k39 extended one test in each (wiring's runs once per host). By start count: wiring 'a starter failure on a hot line', 'missing slot: the hot lines skip', 'a payload the SDK refuses, or an unknown host' (17 starts); latency 'a ready slot', 'the table by default', 'cold without drop'. Their spawns have inner limits of 30 s (wiring) and 60 s (latency), above the test's 5 s.
+
+2026-12-22 20:32 Test timeouts only, no assertion changed. 20 s: hook (13 test blocks, all that start Bun), driver (5, all), decide (10, those with 4+ driver starts), cli (2), golden (2), launcher (4), watcher (2), scope (1); 40 s: cli 'forget waits for the lock' (its own wait is 30 s). output, requirement: unchanged, at most 2 Bun starts per test. Typecheck ok; the eight files pass, 0 fail, 0 skip (golden: only 'the replay can fail', its 261 other tests not run). With --timeout 20 (ms) every extended test survives, 23 tests on the default fail. make test not run.
+
+2026-12-22 20:32 Correction to the handoff note: 24 default-timeout tests failed under --timeout 20 (decide 10, cli 9, watcher 2, golden 2, launcher 1), not 23; the afterAll cleanup in decide and cli timed out there too.
+
+2026-12-22 20:33 wiring.test.ts and latency.test.ts done, timeouts only, no assertion changed. 20 s added: wiring 'missing slot: the hot lines skip', 'a starter failure on a hot line', 'a plugin root with a blank' (each per host), 'a SessionStart payload', 'a payload the SDK refuses', '--status prints confine's word', 'runs dist/cli.js with its arguments'; latency 'a ready slot', 'the table by default', 'cold without drop'. Yardstick: four or more launches that reach Bun or the starter (a hook line counts as one). The rest has at most 3 and keeps 5 s; latency's usage test runs the script 12 times but ends before starter and Bun. Typecheck ok; wiring 31 pass, 1 skip (LOADGUARD_BUN_MIRROR unset), latency 23 pass, 0 fail. make test not run.
+
+2026-12-22 20:38 Review red: full gate 566 pass, 11 skip, 1 fail. watcher.test.ts 'one pass > a call over the limit is learned with its cwd (short root)' ran into the 5 s default at 5399 ms ('killed 1 dangling process', empty stdout) with ONE driver start, load average 11-12, TMPDIR on disk. The threshold of four starts is refuted: every test that starts Bun or the starter needs the longer timeout.
+
+2026-12-22 20:44 Rule replaces the four-start yardstick: every test in ts/test/ that starts Bun, the starter or a hook line, even once, has 20 s or more. This round 30 test blocks: decide 10, latency 4, wiring 4, cli 3, requirement 3, golden 2, output 2, launcher 1, watcher 1 (both roots). File comments state the rule. No assertion, spawn limit or product code changed. The SDK conformance suite uses 30 s for its process tests (its in-process ones keep 5 s). None left on 5 s; the usage test of latency.sh and "no render" of check-starters.sh end before any Bun or starter. Verified: typecheck ok; all files but golden 302 pass, 11 skip (9 CRLF off Windows, LOADGUARD_INCIDENT_DIR, LOADGUARD_BUN_MIRROR), 0 fail; golden only "the replay can fail": 4 pass. bun test --timeout 10 and 2: only tests without a Bun or starter start fail. make test not run. The 5399 ms start: the watch pass has no sleep and its lock is on a private directory; one learn does two fsyncs (list, directory), real disk waits on ext4, none on tmpfs, where the test takes 0.13-0.15 s. That the fsyncs were the cause is a guess: the driver prints only at its end, so empty stdout does not show where it stood.
+
+2026-12-22 20:47 Review green on the exact candidate: 578 tests, 567 pass, 11 skip, 0 fail, run in four parallel parts that together cover every file; typecheck, scratch check and dist/ comparison ok.
+
+2026-12-22 20:47 Committed as 0a03ee1 (local, not pushed).
