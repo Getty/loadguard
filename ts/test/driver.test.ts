@@ -40,18 +40,21 @@ function driver(args: string[], stdin: Uint8Array) {
   return { rc: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
 }
 
+// 20 s for every test here: each starts the driver, and one start can pass
+// bun's 5 s default under host load (k44).
+
 describe("command", () => {
   test("a Bash command is extracted", async () => {
     expect(driver(["command"], await fixture("bash-plain.json"))).toMatchObject({ rc: 0, stdout: "pwd" });
     const heredoc = await fixture("bash-heredoc.json");
     const want = JSON.parse(new TextDecoder().decode(heredoc)).tool_input.command;
     expect(driver(["command"], heredoc)).toMatchObject({ rc: 0, stdout: want });
-  });
+  }, 20_000);
 
   test("a nasty command is extracted verbatim", () => {
     for (const asciiOnly of [true, false])
       expect(driver(["command"], bashPayload({ command: NASTY }, asciiOnly))).toMatchObject({ rc: 0, stdout: NASTY });
-  });
+  }, 20_000);
 
   test("anything but a Bash command exits 1 silently", async () => {
     const inputs = [
@@ -62,13 +65,13 @@ describe("command", () => {
       new Uint8Array([0x7b, 0x7d, 0x00]),
     ];
     for (const stdin of inputs) expect(driver(["command"], stdin)).toMatchObject({ rc: 1, stdout: "" });
-  });
+  }, 20_000);
 
   test("above 8 MiB the payload is not parsed", () => {
     const big = bashPayload({ command: "x".repeat((8 << 20) - 200) });
     expect(driver(["command"], big).rc).toBe(0);
     expect(driver(["command"], bashPayload({ command: "x".repeat(9 << 20) }))).toMatchObject({ rc: 1, stdout: "" });
-  });
+  }, 20_000);
 });
 
 describe("usage", () => {
@@ -76,5 +79,5 @@ describe("usage", () => {
     expect(driver(["nope"], await fixture("bash-plain.json")).rc).toBe(64);
     expect(driver([], await fixture("bash-plain.json")).rc).toBe(64);
     expect(driver(["nope"], await fixture("read-tool.json")).rc).toBe(1);
-  });
+  }, 20_000);
 });

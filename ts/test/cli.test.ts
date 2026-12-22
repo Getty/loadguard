@@ -15,6 +15,10 @@ import { addProcess, CALM, cleanup, ROOT, tempDir, THRASH, tree, write } from ".
 
 afterAll(cleanup);
 
+// 20 s for every test here that starts Bun or the starter, even once: one start
+// can pass bun's 5 s default under host load (k44); 40 s where the test itself
+// waits up to 30 s for its process. Tests in process keep the default.
+
 const CLI = join(ROOT, "dist", "cli.js");
 const NO_STDIN = async (): Promise<Uint8Array> => new Uint8Array();
 
@@ -83,7 +87,7 @@ describe("arguments", () => {
     expect(heavy.rc).toBe(0);
     expect(heavy.stdout).toStartWith("heavy:   yes (prove)\n");
     expect(heavy.stdout).toContain("\nverdict: ");
-  });
+  }, 20_000);
 
   test("the entry: doctor on the live host is a verdict, read-only", () => {
     const getty = join(tempDir(), "getty");
@@ -98,7 +102,7 @@ describe("arguments", () => {
     expect(out).toMatch(/\n(all good|\d+ problems?)\n$/);
     expect(out).not.toContain("compiler");
     expect(existsSync(getty)).toBe(false);
-  });
+  }, 20_000);
 
   test("the report modes on the live host: --report reads no stdin, --explain is the hook's verdict", async () => {
     const DRIVER = join(ROOT, "dist", "driver.js");
@@ -121,7 +125,7 @@ describe("arguments", () => {
     const prove = explain("prove -lr t/");
     expect(prove["heavy"]).toBe("prove");
     expect(["allow", "deny"]).toContain(prove["decision"] as string);
-  });
+  }, 20_000);
 });
 
 describe("status", () => {
@@ -205,7 +209,7 @@ describe("learned, forget", () => {
       XDG_STATE_HOME: state } });
     expect([p.exitCode, p.stderr.toString()]).toEqual([0, ""]);
     expect(p.stdout.toString()).toStartWith("heavy:   yes (learned: peaked at 3.4 GiB RSS on 2026-09-21)\n");
-  });
+  }, 20_000);
 
   test("forget waits for the lock the watchers hold while they write", async () => {
     const { state, path } = list(['{"command": "make bench"}']);
@@ -225,7 +229,7 @@ describe("learned, forget", () => {
     } finally {
       if (held) closeSync(fd);
     }
-  });
+  }, 40_000);
 
   test("an unreadable list names the C library's error", async () => {
     const { state, path } = list(['{"command": "a"}']);
@@ -382,6 +386,6 @@ describe("the getty-bun slot", () => {
       expect(pin).toBe(PIN);
       expect(findSlot({ GETTY_HOME: getty })).toEqual(slot);
       if (target !== null) expect(slot).toMatchObject({ target, state });
-    });
+    }, 20_000);
   }
 });

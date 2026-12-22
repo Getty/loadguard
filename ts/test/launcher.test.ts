@@ -148,6 +148,8 @@ class Host {
 }
 
 describe("startWatcher", () => {
+  // 20 s for every test here: each starts the driver, and one start can pass
+  // bun's 5 s default under host load; recorded() alone waits up to 5 s (k44).
   test("after attached: detached, nice 10, the starters' flags and environment, moved into the scope", async () => {
     const h = new Host(), claude = h.recordedSession();
     expect(h.confine(2549600)).toBe("attached");
@@ -168,7 +170,7 @@ describe("startWatcher", () => {
     expect(calls.length).toBe(1);
     expect((calls[0] as string[]).slice(6, 12)).toEqual(
       ["AttachProcessesToUnit", "ssau", `loadguard-091fbf8e-${claude}.scope`, "", "1", String(got.pid)]);
-  });
+  }, 20_000);
 
   test("after already: started, and not moved", async () => {
     const h = new Host(), claude = h.recordedSession();
@@ -176,7 +178,7 @@ describe("startWatcher", () => {
     expect(h.start("already")).toBe("started");
     expect((await h.recorded()).args).toBe(h.argv(claude));
     expect(h.calls()).toEqual([]);
-  });
+  }, 20_000);
 
   test("a nested claude asks for the watcher of the scope's owner", async () => {
     const h = new Host(), outer = h.recordedSession(), scope = h.confined(outer);
@@ -185,7 +187,7 @@ describe("startWatcher", () => {
     h.proc(3002, 3001, "bun", ["bun"], scope);
     expect(h.start("already", { start: 3002 })).toBe("started");
     expect((await h.recorded()).args).toBe(h.argv(outer));
-  });
+  }, 20_000);
 
   test("not started: the session was not confined, learning is off, no entry", async () => {
     const h = new Host();
@@ -197,12 +199,12 @@ describe("startWatcher", () => {
     mkdirSync(join(h.tmp, "a-directory"));
     expect(h.start("already", { entry: join(h.tmp, "a-directory") })).toBe("no-entry");
     await h.neverRun();
-  });
+  }, 20_000);
 
   test("a session that is in no scope gets no watcher", async () => {
     const h = new Host();
     h.recordedSession();
     expect(h.start("already")).toBe("not-confined");
     await h.neverRun();
-  });
+  }, 20_000);
 });

@@ -58,6 +58,9 @@ describe("violations()", () => {
 });
 
 describe("ts/check-starters.sh", () => {
+  // 20 s for every test here that starts Bun, even once: one start can pass
+  // bun's 5 s default under host load (k44). Without a render the script
+  // starts none: that test keeps the default.
   /** A skills directory as skilletor renders it: the two starters and the schema. */
   function skills(): string {
     const dir = tempDir();
@@ -77,7 +80,7 @@ describe("ts/check-starters.sh", () => {
 
   test("starters equal to the render and a valid gettyBun: exit 0", () => {
     expect(check(skills())).toEqual({ rc: 0, stdout: "the starters match the render, gettyBun matches the schema\n", stderr: "" });
-  });
+  }, 20_000);
 
   test("a starter that differs from the render by one byte: exit 1", () => {
     for (const name of ["getty-bun.sh", "getty-bun.ps1"]) {
@@ -88,7 +91,7 @@ describe("ts/check-starters.sh", () => {
       expect([r.rc, r.stderr]).toEqual([1, ""]);
       expect(r.stdout).toStartWith(`bootstrap/${name} ${file} differ: `);
     }
-  });
+  }, 20_000);
 
   test("no render: exit 1 with the commands that make one, never a skip", () => {
     const r = check(tempDir());
@@ -107,5 +110,5 @@ describe("ts/check-starters.sh", () => {
     write(grown, "getty-bun-integration/assets/requirement.schema.json", JSON.stringify({ ...SCHEMA, minProperties: 2 }));
     r = check(grown);
     expect([r.rc, r.stdout, r.stderr]).toEqual([1, "", "requirement: schema keyword minProperties at gettyBun is not known to this check\n"]);
-  });
+  }, 20_000);
 });

@@ -211,6 +211,9 @@ function measured(r: Run): Line {
 }
 
 describe("ts/latency.sh", () => {
+  // 20 s for every test here that starts Bun, the starter or a hook line, even
+  // once: one start can pass bun's 5 s default under host load (k44). The usage
+  // test keeps the default: the script ends before it starts any of them.
   test("words it does not know, and combinations that make no sense: usage, exit 2, before anything runs", () => {
     for (const args of [["x"], ["0"], ["1001"], ["007"], ["12345"], ["3.5"], ["-n"], ["--json"], [""], ["drop"], ["5", "drop", "json"]])
       expect(script(args, READY)).toEqual({ rc: 2, stdout: "", stderr: USAGE_SH });
@@ -255,7 +258,7 @@ describe("ts/latency.sh", () => {
     const bad = script(["3"], "relative");
     expect([bad.rc, bad.stdout]).toEqual([1, ""]);
     expect(bad.stderr).toMatch(/^getty-bun: GETTY_HOME must be an absolute path[^\n]+\n$/);
-  });
+  }, 20_000);
 
   test("a slot that does not match the pin: exit 2, nothing measured", () => {
     const getty = gettyHome(true);
@@ -265,7 +268,7 @@ describe("ts/latency.sh", () => {
     const r = script(["3"], getty);
     expect([r.rc, r.stdout]).toEqual([2, ""]);
     expect(r.stderr).toContain("the slot is not usable (");
-  });
+  }, 20_000);
 
   test("memory under pressure: refused before the slot is looked at, measured with force", () => {
     const thrash = { LOADGUARD_LATENCY_PSI: join(THRASH, PSI) };
@@ -300,7 +303,7 @@ describe("ts/latency.sh", () => {
     if (deny.skipped === undefined) expect(deny.answer).toBe("deny");
     else expect(deny.skipped).toStartWith("no deny to force here: ");
     for (const s of Object.values(line.series)) if (s.skipped === undefined) expect(s.median).toBeGreaterThan(0);
-  });
+  }, 20_000);
 
   test("the table by default, 30 calls unless N is given, the verdict as the last line", () => {
     const r = script(["2"], READY);
@@ -309,7 +312,7 @@ describe("ts/latency.sh", () => {
     expect(lines[1]).toBe("N=2 per series after one unmeasured call, serial, ms; added: the median minus the bare Bun's, x bare: over it");
     expect(lines.at(-2)).toMatch(r.rc === 0 ? /^verdict: PASS on / : /^verdict: FAIL on .*; over: /);
     expect(readFileSync(SCRIPT, "utf8")).toContain("\nn=30 format=text ");
-  });
+  }, 20_000);
 
   test("cold without drop: the command to run first, one first call timed with the cache as found; never on tmpfs", () => {
     const r = script(["1", "json", "cold"], READY);
@@ -325,14 +328,14 @@ describe("ts/latency.sh", () => {
     const cold = measured(r).cold!;
     expect(cold.dropped).toBe(false);
     expect(cold.ms % 10).toBe(0);
-  });
+  }, 20_000);
 
   // As root this would drop the page cache of the host the tests run on.
   test.skipIf(process.getuid?.() === 0)("cold drop without root: refused with the command, nothing dropped, nothing measured", () => {
     const r = script(["1", "cold", "drop"], READY);
     expect([r.rc, r.stdout]).toEqual([2, ""]);
     expect(r.stderr).toEndWith(`cold drop needs root. Run this yourself, then this script with cold (without drop): sudo sh -c '${DROP}'\n`);
-  });
+  }, 20_000);
 
   test("a hook line that gives up is not taken for a fast hook", () => {
     // A checkout without dist/hook.js: the line ends with exit 0 and no
@@ -350,5 +353,5 @@ describe("ts/latency.sh", () => {
     const whole = script(["2"], READY, {}, join(root, "ts", "latency.sh"));
     expect([whole.rc, whole.stdout]).toEqual([2, ""]);
     expect(whole.stderr).toBe(`loadguard latency: ${root}/dist/hook.js is missing: this needs the whole checkout\n`);
-  });
+  }, 20_000);
 });

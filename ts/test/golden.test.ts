@@ -48,6 +48,7 @@ for (const cls of CLASSES) {
 }
 
 describe("the replay can fail", () => {
+  // 20 s for every test here: each starts Bun, and one start can pass bun's 5 s default under host load (k44).
   const first = (cls: string, pick: (rec: Rec) => boolean): Rec => {
     const rec = load(cls).find(pick);
     if (rec === undefined) throw new Error(`no such call in ${cls}`);
@@ -64,7 +65,7 @@ describe("the replay can fail", () => {
       (r: Result): Result => ({ ...r, rc: 1 }),
       (r: Result): Result => ({ ...r, stderr: Buffer.from("x\n") }),
     ]) expect(replay("Matcher", rec, altered(change))).rejects.toThrow("differs from the golden");
-  });
+  }, 20_000);
 
   test("a file the call should have written, and one it should not", async () => {
     const wrote = first("Watch", (r) => r.after !== undefined);
@@ -76,7 +77,7 @@ describe("the replay can fail", () => {
       return run(entry, args, stdin, env);
     };
     expect(replay("Decide", quiet, litter)).rejects.toThrow("left behind by dist/");
-  });
+  }, 20_000);
 
   test("a hook entry that answers otherwise, or refuses what a host sends", async () => {
     const rec = first("Decide", (r) => r.hook !== undefined && r.deny !== undefined);
@@ -89,7 +90,7 @@ describe("the replay can fail", () => {
     expect(replay("Decide", rec, hookOnly(() => ({
       rc: 0, stdout: Buffer.alloc(0), stderr: Buffer.from("agent-bun-runtime: HOOK_INPUT_INVALID: no object\n"),
     })))).rejects.toThrow("the TS hook differs");
-  });
+  }, 20_000);
 
   test("a scope call with another value, a doctor with another row", async () => {
     const scope = first("Confine", (r) => r.bridge === "scope");
@@ -99,7 +100,7 @@ describe("the replay can fail", () => {
     expect(replay("CliDoctor", doctor, altered((r) => ({
       ...r, stdout: Buffer.from(r.stdout.toString("utf8").replace("  ok    ", "  ok     ")),
     })))).rejects.toThrow("differs from the golden");
-  });
+  }, 20_000);
 
   function decodeText(rec: Rec): string {
     return typeof rec.stdout === "string" ? rec.stdout : "";

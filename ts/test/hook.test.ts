@@ -8,6 +8,9 @@ import { baseEnv, CALM, cleanup, driver, encoder, fixtureJson, hookEntry, json, 
 
 afterAll(cleanup);
 
+// 20 s for every test here that starts Bun, even once: one start can pass
+// bun's 5 s default under host load (k44). The one in process keeps the default.
+
 const HOSTS = ["claude-code", "codex"];
 const FIGURES = "memory pressure full=59.9% (limit 10%), swap 100% used (limit 90%)";
 const REASON = `loadguard: heavy command refused (make test): ${FIGURES}.\n` +
@@ -32,7 +35,7 @@ describe("effects", () => {
   test("a heavy command under thrash is denied, spelled for the host", () => {
     expect(hook("claude-code", THRASH, payload("make test"))).toBe(deny(REASON + "."));
     expect(hook("codex", THRASH, payload("make test"))).toBe(deny(REASON));
-  });
+  }, 20_000);
 
   test("the context line on both events, without the pointer for Codex", async () => {
     for (const event of ["UserPromptSubmit", "SessionStart"]) {
@@ -41,7 +44,7 @@ describe("effects", () => {
       expect(hook("codex", THRASH, stdin)).toBe(context(event, LINE + "."));
       for (const host of HOSTS) expect(hook(host, CALM, stdin)).toBe("");
     }
-  });
+  }, 20_000);
 
   test("the host is the argument, never the payload or the environment", async () => {
     const codexEnv = { PLUGIN_ROOT: "/p", CLAUDE_PLUGIN_ROOT: "/p" };
@@ -51,7 +54,7 @@ describe("effects", () => {
     const start = json(await fixtureJson("codex/session-start.json"));
     expect(hook("claude-code", THRASH, start, codexEnv)).toBe(context("SessionStart", LINE + "; see `loadguard status`."));
     expect(hook("codex", THRASH, start)).toBe(context("SessionStart", LINE + "."));
-  });
+  }, 20_000);
 
   test("the bytes, whatever environment the other host would give", async () => {
     // Neither Codex's variables nor Claude Code's change a byte, nor does a turn_id or its absence.
@@ -76,7 +79,7 @@ describe("effects", () => {
       '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":' +
       '"loadguard: heavy command refused (make test): memory pressure full=59.9% (limit 10%), swap 100% used (limit 90%).' +
       '\\nWait and retry later; light commands (git status, ls, cat) still run."}}\n');
-  });
+  }, 20_000);
 
   test("no decision: light commands, other tools, other events, the throttle off", async () => {
     const busy = await tree(THRASH, ["idle-sessions", "prove-chain"]);
@@ -90,7 +93,7 @@ describe("effects", () => {
       expect(hook(host, THRASH, payload("make test"), { LOADGUARD_THROTTLE: "0" })).toBe("");
       expect(hook(host, CALM, payload("make test"))).toBe("");
     }
-  });
+  }, 20_000);
 
   test("the command as the C hook reads it: cut at a NUL, none with a lone surrogate", () => {
     expect(hook("claude-code", THRASH, payload("ls\u0000; make test"))).toBe("");
@@ -98,7 +101,7 @@ describe("effects", () => {
     expect(hook("claude-code", THRASH, payload("make test \ud800"))).toBe("");
     expect(hook("claude-code", THRASH, payload("make test 😀")))
       .toBe(deny(REASON + "."));
-  });
+  }, 20_000);
 });
 
 describe("fail open and silent", () => {
@@ -132,14 +135,14 @@ describe("fail open and silent", () => {
       expect(hook(host, THRASH, sized(2 << 20))).toContain('"permissionDecision":"deny"');
       expect(hook(host, THRASH, sized(8 << 20))).toContain('"permissionDecision":"deny"');
     }
-  });
+  }, 20_000);
 
   test("Codex: turn_id a number is refused; Claude Code's payloads have none", () => {
     for (const r of [driver(["hook", "codex", THRASH], heavy({ turn_id: 5 })), hookEntry(["codex"], heavy({ turn_id: 5 }))]) {
       expect([r.rc, r.stdout]).toEqual([0, ""]);
       expect(r.stderr).toMatch(REFUSED);
     }
-  });
+  }, 20_000);
 
   test("keys the SDK does not check, wrongly typed: no command, silent, no line", () => {
     for (const host of HOSTS) {
@@ -148,7 +151,7 @@ describe("fail open and silent", () => {
         { hook_event_name: "PostToolUse" }, { hook_event_name: "Stop" }])
         expect(driver(["hook", host, THRASH], heavy(extra))).toEqual({ rc: 0, stdout: "", stderr: "" });
     }
-  });
+  }, 20_000);
 
   for (const [name, stdin] of broken) {
     test(`${name}: exit 0, nothing on stdout, one line on stderr`, () => {
@@ -158,7 +161,7 @@ describe("fail open and silent", () => {
           expect(r.stderr).toMatch(REFUSED);
         }
       }
-    });
+    }, 20_000);
   }
 
   test("no host or an unknown one: exit 0, nothing on stdout", () => {
@@ -167,11 +170,11 @@ describe("fail open and silent", () => {
       expect([r.rc, r.stdout]).toEqual([0, ""]);
       expect(r.stderr).toMatch(/^loadguard: pass-through \(unknown host [^\n]+\)\n$/);
     }
-  });
+  }, 20_000);
 
   test("the entry on the live host: a light command passes without a byte", () => {
     for (const host of HOSTS) expect(hookEntry([host], payload("git status"))).toEqual({ rc: 0, stdout: "", stderr: "" });
-  });
+  }, 20_000);
 
   test("the entry on the live host: a context event exits 0 with nothing or the one line", async () => {
     // Exit 2 on UserPromptSubmit would block the prompt and erase it. The low
@@ -198,7 +201,7 @@ describe("fail open and silent", () => {
         }
       }
     }
-  });
+  }, 20_000);
 
   test("in process: stdout is never written, stderr once", async () => {
     for (const host of [...HOSTS, "gemini"]) {

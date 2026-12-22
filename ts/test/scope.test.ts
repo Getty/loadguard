@@ -50,6 +50,7 @@ describe("busctl", () => {
 const BUSCTL = realScopeBusctl();
 
 describe("a real scope", () => {
+  // 20 s: systemctl() and gone() wait up to 10 s and 5 s themselves (k44).
   test.skipIf(BUSCTL === null)("limits, a late process, cleanup (needs busctl, a user bus, memory delegation)", async () => {
     const busctl = BUSCTL as string;
     const sleeper = Bun.spawn(["sleep", "30"], { stdio: ["ignore", "ignore", "ignore"] });
@@ -76,5 +77,5 @@ describe("a real scope", () => {
       await late.exited;
     }
     await gone(name);
-  });
+  }, 20_000);
 });

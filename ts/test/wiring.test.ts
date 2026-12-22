@@ -178,6 +178,10 @@ describe("the manifests", () => {
 
 // --- end to end ------------------------------------------------------------------
 
+// 20 s for every test here that starts Bun, the starter or a hook line, even
+// once: one start can pass bun's 5 s default under host load (k44). The others
+// keep the default.
+
 const SHELLS = ["/bin/sh", "/bin/bash"].filter((s) => existsSync(s));
 const HOME = join(tempDir(), "home");
 mkdirSync(HOME);
@@ -255,7 +259,7 @@ describe("the hook lines through the starter", () => {
       expect(JSON.parse(proc.stdout.toString())).toEqual({ pin: PIN, target: found.target, slot: found.slot, state });
       expect(found.state).toBe(state);
     }
-  });
+  }, 20_000);
 
   for (const host of HOST_NAMES) {
     test(`${host}, ready slot: every line answers its recorded payloads with exit 0 and no stderr`, () => {
@@ -287,7 +291,7 @@ describe("the hook lines through the starter", () => {
       expect(command).not.toBe(h.command);
       for (const shell of SHELLS)
         expect(runLine(shell, command, ROOT, stdin, environment(host, ROOT, READY))).toEqual(direct);
-    });
+    }, 20_000);
 
     test(`${host}, missing slot: the hot lines skip with exit 0, nothing on stdout, and install nothing`, () => {
       for (const shell of SHELLS) {
@@ -300,7 +304,7 @@ describe("the hook lines through the starter", () => {
         }
       }
       expect(readdirSync(MISSING)).toEqual([]);
-    });
+    }, 20_000);
 
     test(`${host}, missing slot and no download: the installing line fails with exit 1 and one line`, () => {
       const getty = gettyHome(false);
@@ -311,7 +315,7 @@ describe("the hook lines through the starter", () => {
       expect(r.stderr).toMatch(/^getty-bun: [^\n]+\n$/);
       const found = findSlot({ GETTY_HOME: getty });
       expect("error" in found ? found.error : found.state).toBe("missing");
-    });
+    }, 20_000);
 
     test(`${host}: a starter failure on a hot line ends with exit 0 and nothing on stdout`, () => {
       const mismatch = gettyHome(true);
@@ -338,7 +342,7 @@ describe("the hook lines through the starter", () => {
           }
         }
       }
-    });
+    }, 20_000);
 
     test(`${host}: a plugin root with a blank and a quote in its path`, () => {
       const root = linkedRoot("plug in's", ["bootstrap", "dist"]);
@@ -346,7 +350,7 @@ describe("the hook lines through the starter", () => {
         const r = runLine("/bin/sh", h.command, root, payloads(host, event)[0]!, environment(host, root, READY));
         expect([r.rc, r.stderr]).toEqual([0, ""]);
       }
-    });
+    }, 20_000);
   }
 
   const mirror = process.env["LOADGUARD_BUN_MIRROR"];
@@ -374,7 +378,7 @@ describe("dist/confine.js", () => {
       expect(confineEntry([host], fixture("codex/session-start.json"))).toEqual({ rc: 0, stdout: "", stderr: "" });
       expect(confineEntry([host], Uint8Array.from([0xef, 0xbb, 0xbf, ...START]))).toEqual({ rc: 0, stdout: "", stderr: "" });
     }
-  });
+  }, 20_000);
 
   test("a payload the SDK refuses, or an unknown host: exit 0, nothing on stdout, one line on stderr", () => {
     const refused = ["", "{", "[]", "null", '{"session_id": "abc"}', '{"session_id": 7, "hook_event_name": "SessionStart"}'];
@@ -390,7 +394,7 @@ describe("dist/confine.js", () => {
       expect([r.rc, r.stdout]).toEqual([0, ""]);
       expect(r.stderr).toMatch(/^loadguard: pass-through \(unknown host [^\n]+\)\n$/);
     }
-  });
+  }, 20_000);
 
   test("--status prints confine's word, the same whatever the entry could read", () => {
     const word = confineEntry(["claude-code", "--status"], START);
@@ -401,7 +405,7 @@ describe("dist/confine.js", () => {
     expect(confineEntry(["codex", "--status"], START).stdout).toBe(word.stdout);
     expect(confineEntry(["codex", "--status"], encoder.encode("garbage")).stdout).toBe(word.stdout);
     expect(confineEntry(["gemini", "--status"], START).stdout).toBe(word.stdout);
-  });
+  }, 20_000);
 });
 
 describe("bin/loadguard", () => {
@@ -434,12 +438,12 @@ describe("bin/loadguard", () => {
     const link = join(tempDir(), "lg");
     symlinkSync(CLI, link);
     expect(cli(["help"], READY, {}, link)).toEqual(help);
-  });
+  }, 20_000);
 
   test("missing slot and no download: one getty-bun line, exit 1", () => {
     const getty = gettyHome(false);
     const r = cli(["status"], getty, { GETTY_BUN_MIRROR: `file://${getty}/no-mirror`, GETTY_BUN_LOCK_WAIT: "5" });
     expect([r.rc, r.stdout]).toEqual([1, ""]);
     expect(r.stderr).toMatch(/^getty-bun: [^\n]+\n$/);
-  });
+  }, 20_000);
 });

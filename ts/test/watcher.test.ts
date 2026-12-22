@@ -19,6 +19,10 @@ const GIB = 1n << 30n;
 
 afterEach(() => forceLockImpl(null));
 
+// 20 s for every test here that starts Bun, even once: one start can pass
+// bun's 5 s default under host load, and some wait 5 s or 6 s themselves (k44).
+// The locks start at most flock(1) and keep the default.
+
 describe("locks", () => {
   for (const [first, second] of [["ffi", "flock1"], ["flock1", "ffi"], ["ffi", "ffi"], ["flock1", "flock1"]] as const) {
     test(`${first} holds, ${second} is refused, then gets it`, () => {
@@ -85,7 +89,7 @@ describe("one pass", () => {
     expect(readFileSync(join(dir, "state", "loadguard", "learned.jsonl"), "utf8")).toBe(
       `{"command":"perl t/big.t","peak_rss":${3n * GIB + (4n << 20n)},"cwd":"/home/user/dev/p",` +
       `"first_seen":"2026-09-21T14:13:20Z","last_seen":"2026-09-21T14:13:20Z"}\n`);
-  });
+  }, 20_000);
 });
 
 describe("dist/watch.js with nothing to watch", () => {
@@ -101,7 +105,7 @@ describe("dist/watch.js with nothing to watch", () => {
       p.stdin.end();
       expect([args, code, await new Response(p.stdout).text(), await new Response(p.stderr).text()]).toEqual([args, 0, "", ""]);
     }
-  });
+  }, 20_000);
 });
 
 const BUSCTL = realScopeBusctl();
@@ -160,5 +164,5 @@ describe("dist/watch.js on a real scope", () => {
       await claude.exited;
     }
     await gone(name);
-  });
+  }, 20_000);
 });

@@ -9,6 +9,9 @@ import { cleanup, ROOT, tempDir } from "./helpers.js";
 
 afterAll(cleanup);
 
+// 20 s for every test here: each starts Bun, and one start can pass bun's 5 s
+// default under host load (k44).
+
 const CLI = join(ROOT, "dist", "cli.js");
 const BUN = [process.execPath, "--no-install", "--config=/dev/null", "--no-env-file"];
 const BEFORE = "existing\n";
@@ -43,7 +46,7 @@ describe(">> appends the bytes, no NUL (k33)", () => {
     const piped = Bun.spawnSync(argv, { env });
     expect([piped.exitCode, piped.stderr.toString()]).toEqual([0, ""]);
     expectAppended(appended(argv, 1, env), piped.stdout);
-  });
+  }, 20_000);
 
   test("stderr: writeFd(2), 6 KB onto 9 bytes", () => {
     const out = Buffer.from("é".repeat(3000) + "\n");
@@ -51,5 +54,5 @@ describe(">> appends the bytes, no NUL (k33)", () => {
       await writeFd(2, ${JSON.stringify(out.toString())});`;
     const env = { PATH: process.env["PATH"] ?? "", BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" };
     expectAppended(appended([...BUN, "-e", code], 2, env), out);
-  });
+  }, 20_000);
 });
