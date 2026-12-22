@@ -1,0 +1,27 @@
+---
+class: standard
+completed: 2026-12-22T02:17:11Z
+created: 2026-12-10T03:56:14Z
+id: 38
+priority: low
+started: 2026-12-22T01:49:16Z
+status: done
+tags:
+- getty-bun
+- cli
+title: 'doctor: slot.ts picks the baseline slot only without AVX2, the starter takes
+  any existing slot'
+updated: 2026-12-22T02:17:39Z
+---
+
+Found in k37 (0.3.3 move). ts/slot.ts target() for loadguard doctor chooses linux-x64-baseline only when the CPU lacks AVX2. The starter (since 0.3.0, slot selection in getty-bun.sh) takes an existing linux-x64 slot, then an existing linux-x64-baseline slot, and asks the CPU only when neither exists. 0.3.3 adds the fallback for CPUs that report AVX2 but cannot run it (installs baseline), which makes "only a baseline slot on an AVX2-reporting CPU" reachable: doctor then reports the slot missing while the hooks run fine. Fix: follow the starter order in slot.ts, with a fixture test for that case.
+
+2026-12-22 01:49 Handed to loadguard-worker (sweep agent-developer k45). Order per bootstrap/getty-bun.sh detect_target: existing linux-x64 slot, existing linux-x64-baseline slot, then the CPU.
+
+2026-12-22 02:06 Done: findSlot() (ts/slot.ts) follows detect_target: an existing linux-x64 slot (mismatch and dangling symlink included), then an existing linux-x64-baseline, then the CPU; slotExists() shared with state(). Tests in ts/test/cli.test.ts: 8 slot layouts, each on an AVX2 and a non-AVX2 fixture CPU, and against the real starter's status. Red before the fix (11 fail), green after. dist/cli.js and dist/driver.js rebuilt. make test: 567 pass, 11 skip (9 CRLF scenarios Windows-only, incidents without LOADGUARD_INCIDENT_DIR, install without LOADGUARD_BUN_MIRROR), 0 fail. Also found: 'above 8 MiB the payload is not parsed' (ts/test/driver.test.ts) hit bun's 5 s default timeout once, in a first full run at load ~30 from other work; passed alone and in the second full run. It lacks the 20 s of the other subprocess tests.
+
+2026-12-22 02:16 Review (main agent): diff approved. First full make test: 1 fail, hook.test.ts 'the bytes, whatever environment ...' at the default 5 s timeout under foreign load, unrelated to the change. Repeat on the unchanged tree, suite split into three parts covering all 16 files: 567 pass, 11 skip, 0 fail; typecheck and dist check green, no scratch left.
+
+Reviewed, ready to commit.
+
+2026-12-22 02:17 Committed as b3db009 on main (local, not pushed, not released). Changes entry under the unreleased section.
