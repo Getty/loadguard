@@ -1,0 +1,15 @@
+---
+class: standard
+created: 2026-12-24T05:35:56Z
+id: 45
+priority: low
+status: backlog
+title: Hermes plugin for loadguard, rebuilt on the TypeScript main
+updated: 2026-12-24T05:35:56Z
+---
+
+Getty, 2026-12-24 (agent-developer k50): do not continue the old branch, build it new.
+
+Template: local branch hermes-plugin (98a79cd, 4 commits, 2026-10-04, only on reuben, not pushed): a complete Hermes plugin for the C and Python version of loadguard. main has been TypeScript on getty-bun since and is 52 commits ahead. Useful from it: docs/hermes.md (chosen hooks pre_tool_call, pre_llm_call, on_session_start; fail-open with an own 5 s limit; confinement in CLI and gateway) and the cases in t/test_hermes.py. Not reusable: src/loadguard-hook.c and lib/loadguard/confine.py.
+
+First step: check docs/hermes.md against the present Hermes (it was read at commit ea81748579ee, 2026-10-04). Keep the branch until this card is done.
